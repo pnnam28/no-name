@@ -3,8 +3,17 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollVie
 import { useTheme } from '@/hooks/use-theme';
 import { auth_api } from '../../backend/api/auth';
 import { ApiError } from '../../backend/api/client';
+import { SocialAuthButtons } from '../SocialAuthButtons';
 
-export function SignUp({ onBusyChange, onSignedUp }: { onBusyChange?: (busy: boolean) => void; onSignedUp?: (email: string) => void } = {}) {
+export function SignUp({
+  onBusyChange,
+  onSignedUp,
+  onSignedIn,
+}: {
+  onBusyChange?: (busy: boolean) => void;
+  onSignedUp?: (email: string) => void;
+  onSignedIn?: () => void;
+} = {}) {
   const theme = useTheme();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -58,6 +67,18 @@ export function SignUp({ onBusyChange, onSignedUp }: { onBusyChange?: (busy: boo
             {busy && <ActivityIndicator color="#fff" />}
             <Text style={{ color: '#fff', fontFamily: 'Nunito', fontWeight: '800' }}>{busy ? 'Creating account…' : complete ? 'Account created' : 'Sign up'}</Text>
           </Pressable>
+          <SocialAuthButtons
+            disabled={disabled}
+            onBusyChange={onBusyChange}
+            onSignedIn={() => {
+              setComplete(true);
+              setMessage('Signed in successfully.');
+              onSignedIn?.();
+            }}
+            onError={(error_text) => {
+              setMessage(error_text);
+            }}
+          />
           <Text accessibilityLiveRegion="polite" style={{ color: theme.text }}>{message}</Text>
         </View>
       </ScrollView>

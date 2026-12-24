@@ -1,3 +1,66 @@
+const google_ios_url_scheme = process.env.EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME?.trim();
+
+const plugins = [
+  'expo-router',
+  [
+    'expo-splash-screen',
+    {
+      backgroundColor: '#208AEF',
+      image: './assets/images/splash-icon.png',
+      imageWidth: 76,
+    },
+  ],
+  'expo-secure-store',
+  'expo-sqlite',
+  'expo-apple-authentication',
+  './plugins/with-windows-cmake',
+  [
+    'expo-image-picker',
+    {
+      photosPermission:
+        'Allow no name to select photos for your avatar and trip memories.',
+      cameraPermission: 'Allow no name to take photos and record videos for your trip memories.',
+      microphonePermission: 'Allow no name to record audio in trip memory videos.',
+    },
+  ],
+  [
+    'expo-camera',
+    {
+      cameraPermission: 'Allow no name to take photos and record videos for your trip memories.',
+      microphonePermission: 'Allow no name to record audio in trip memory videos.',
+      recordAudioAndroid: true,
+    },
+  ],
+  'expo-video',
+  '@rnmapbox/maps',
+  [
+    'expo-location',
+    {
+      locationWhenInUsePermission:
+        'Allow no name to show your location on the map while you use the app.',
+      locationAlwaysPermission:
+        'Allow no name to track your trip route in the background while tracking is turned on.',
+      locationAlwaysAndWhenInUsePermission:
+        'Allow no name to track your trip route in the background while tracking is turned on.',
+      motionUsagePermission: false,
+      locationFullAccuracyPermission: false,
+      isAndroidMotionActivityEnabled: false,
+      isIosBackgroundLocationEnabled: true,
+      isAndroidBackgroundLocationEnabled: true,
+      isAndroidForegroundServiceEnabled: true,
+    },
+  ],
+];
+
+if (google_ios_url_scheme) {
+  plugins.push([
+    '@react-native-google-signin/google-signin',
+    {
+      iosUrlScheme: google_ios_url_scheme,
+    },
+  ]);
+}
+
 module.exports = {
   expo: {
     name: 'no-name',
@@ -10,6 +73,7 @@ module.exports = {
     ios: {
       icon: './assets/expo.icon',
       bundleIdentifier: 'com.nonamev1.vivu',
+      usesAppleSignIn: true,
       infoPlist: {
         ITSAppUsesNonExemptEncryption: false,
         NSAppTransportSecurity: {
@@ -36,56 +100,7 @@ module.exports = {
       output: 'static',
       favicon: './assets/images/favicon.png',
     },
-    plugins: [
-      'expo-router',
-      [
-        'expo-splash-screen',
-        {
-          backgroundColor: '#208AEF',
-          image: './assets/images/splash-icon.png',
-          imageWidth: 76,
-        },
-      ],
-      'expo-secure-store',
-      'expo-sqlite',
-      './plugins/with-windows-cmake',
-      [
-        'expo-image-picker',
-        {
-          photosPermission:
-            'Allow no name to select photos for your avatar and trip memories.',
-          cameraPermission: 'Allow no name to take photos and record videos for your trip memories.',
-          microphonePermission: 'Allow no name to record audio in trip memory videos.',
-        },
-      ],
-      [
-        'expo-camera',
-        {
-          cameraPermission: 'Allow no name to take photos and record videos for your trip memories.',
-          microphonePermission: 'Allow no name to record audio in trip memory videos.',
-          recordAudioAndroid: true,
-        },
-      ],
-      'expo-video',
-      '@rnmapbox/maps',
-      [
-        'expo-location',
-        {
-          locationWhenInUsePermission:
-            'Allow no name to show your location on the map while you use the app.',
-          locationAlwaysPermission:
-            'Allow no name to track your trip route in the background while tracking is turned on.',
-          locationAlwaysAndWhenInUsePermission:
-            'Allow no name to track your trip route in the background while tracking is turned on.',
-          motionUsagePermission: false,
-          locationFullAccuracyPermission: false,
-          isAndroidMotionActivityEnabled: false,
-          isIosBackgroundLocationEnabled: true,
-          isAndroidBackgroundLocationEnabled: true,
-          isAndroidForegroundServiceEnabled: true,
-        },
-      ],
-    ],
+    plugins,
     experiments: {
       typedRoutes: true,
       reactCompiler: true,

@@ -1,9 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
 import { Modal, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
 import { useAuthSession } from '@/backend/AuthProvider';
 import { auth_api } from '@/backend/api/auth';
 import { clearAuthSession } from '@/backend/auth.store';
+import { signOutGoogle } from '@/auth/social-auth';
 import type { PropsWithChildren } from 'react';
 import { account_context } from '@/features/AccountContext';
 import { ProfileScreen } from './ProfileScreen';
@@ -25,14 +27,42 @@ function Home({children}: PropsWithChildren) {
   const pan = useMemo(() => PanResponder.create({ onMoveShouldSetPanResponder: (_, gesture) => gesture.dy > 8 && Math.abs(gesture.dx) < 30,
     onPanResponderRelease: (_, gesture) => { if (gesture.dy > 45 && !blocked) setAccount(false); } }), [blocked]);
   async function logout(local_only = false) {
-    if (lock.current || blocked) return;
+    if (lock.current || blocked) {
+      if (__DEV__) {
+        console.warn('[Logout] Ignored because logout is locked or blocked:', {
+          locked: lock.current,
+          busy,
+          session_activity: session.session_activity,
+        });
+      }
+      return;
+    }
     lock.current = true; setBusy(true); setMessage('');
     try {
-      if (!local_only) await auth_api.signOut();
+      if (!local_only) {
+        try {
+          await auth_api.signOut();
+        } catch (error) {
+          if (__DEV__) {
+            console.warn('[Logout] Backend signOut failed, clearing local session:', error);
+          }
+        }
+      }
+      await signOutGoogle();
       // Revoke pending cache writes before removing credentials and unmounting this screen.
       clearCache();
       await clearAuthSession();
-    } catch { setMessage(local_only ? 'Could not clear the saved session. Please retry.' : 'Could not confirm logout. Retry or sign out on this phone.'); }
+      setAccount(false);
+      if (router.canDismiss()) {
+        router.dismissAll();
+      }
+      router.replace('/');
+    } catch (error) {
+      if (__DEV__) {
+        console.error('[Logout] Failed to clear session:', error);
+      }
+      setMessage(local_only ? 'Could not clear the saved session. Please retry.' : 'Could not confirm logout. Retry or sign out on this phone.');
+    }
     finally { lock.current = false; setBusy(false); }
   }
   if (!onboarding_done) return <View style={{ flex: 1 }}>

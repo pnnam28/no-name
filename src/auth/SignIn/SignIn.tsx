@@ -6,7 +6,8 @@ import { auth_api } from '../../backend/api/auth';
 import { ApiError } from '../../backend/api/client';
 import { storeSignInSession } from '../../backend/auth.store';
 import type { SignInResponse } from '../../backend/auth.types';
-import { TokenStorageError } from '../../backend/utils/token-storage'
+import { TokenStorageError } from '../../backend/utils/token-storage';
+import { SocialAuthButtons } from '../SocialAuthButtons';
 
 type SignInStatus = 'idle' | 'validationError' | 'loading' | 'invalidCredentials'
   | 'unverifiedEmail' | 'serverError' | 'success';
@@ -180,6 +181,24 @@ export function SignIn({ initial_email = '', onSignedIn, onBusyChange }: SignInP
               {status === 'loading' ? 'Signing in…' : status === 'success' ? 'Signed in' : 'Sign in'}
             </Text>
           </Pressable>
+          <SocialAuthButtons
+            disabled={disabled}
+            onBusyChange={onBusyChange}
+            onSignedIn={() => {
+              setStatus('success');
+              setMessage('Signed in successfully.');
+              onSignedIn?.();
+            }}
+            onError={(error_text) => {
+              if (!error_text) {
+                setMessage('');
+                setStatus('idle');
+                return;
+              }
+              setStatus('serverError');
+              setMessage(error_text);
+            }}
+          />
           <Text accessibilityLiveRegion="polite"
             accessibilityRole={status === 'success' || status === 'loading' || status === 'idle' ? undefined : 'alert'}
             style={{ color: theme.text }}>
