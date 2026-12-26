@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import type { ComponentRef } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useTheme } from '@/hooks/use-theme';
+import { useTheme, useThemeTokens } from '@/hooks/use-theme';
 import { auth_api } from '../../backend/api/auth';
 import { ApiError } from '../../backend/api/client';
 import { storeSignInSession } from '../../backend/auth.store';
@@ -83,6 +83,7 @@ function isSignInResponse(value: unknown): value is SignInResponse {
 
 export function SignIn({ initial_email = '', onSignedIn, onBusyChange }: SignInProps = {}) {
   const theme = useTheme();
+  const tokens = useThemeTokens();
   const email_input = useRef<ComponentRef<typeof TextInput>>(null);
   const password_input = useRef<ComponentRef<typeof TextInput>>(null);
   const submission_in_progress = useRef(false);
@@ -147,37 +148,39 @@ export function SignIn({ initial_email = '', onSignedIn, onBusyChange }: SignInP
 
   const disabled = status === 'loading' || status === 'success';
   const resetFeedback = () => { setErrors({}); setMessage(''); setStatus('idle'); };
-  const input_style = [styles.input, { color: theme.text, borderColor: theme.text_secondary }];
+  const input_style = [styles.input, { color: tokens.colors.text_primary, backgroundColor: tokens.colors.surface_subtle, borderColor: tokens.colors.border }];
   return (
     <KeyboardAvoidingView style={[styles.screen, { backgroundColor: theme.background }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-        <View style={styles.form} accessibilityState={{ busy: status === 'loading' }}>
+        <View style={[styles.form, { backgroundColor: tokens.colors.surface, borderColor: tokens.colors.border, borderRadius: tokens.radius.card }]} accessibilityState={{ busy: status === 'loading' }}>
           <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>Sign in</Text>
           <View style={styles.field}>
-            <Text style={{ color: theme.text }}>Email</Text>
+            <Text style={[styles.label, { color: tokens.colors.text_primary }]}>Email</Text>
             <TextInput ref={email_input} accessibilityLabel="Email" accessibilityHint={errors.email}
               style={input_style} value={email} editable={!disabled}
               keyboardType="email-address" autoCapitalize="none" autoCorrect={false}
               autoComplete="username" returnKeyType="next" submitBehavior="submit"
+              placeholderTextColor={tokens.colors.text_muted}
               onSubmitEditing={() => password_input.current?.focus()}
               onChangeText={(value) => { setEmail(value); resetFeedback(); }} />
-            {errors.email && <Text accessibilityRole="alert" style={{ color: theme.text }}>{errors.email}</Text>}
+            {errors.email && <Text accessibilityRole="alert" style={{ color: tokens.colors.destructive, fontSize: 13 }}>{errors.email}</Text>}
           </View>
           <View style={styles.field}>
-            <Text style={{ color: theme.text }}>Password</Text>
+            <Text style={[styles.label, { color: tokens.colors.text_primary }]}>Password</Text>
             <TextInput ref={password_input} accessibilityLabel="Password" accessibilityHint={errors.password}
               style={input_style} value={password} editable={!disabled} secureTextEntry
               autoCapitalize="none" autoCorrect={false} autoComplete="current-password"
+              placeholderTextColor={tokens.colors.text_muted}
               returnKeyType="go" onSubmitEditing={() => { void handleSubmit(); }}
               onChangeText={(value) => { setPassword(value); resetFeedback(); }} />
-            {errors.password && <Text accessibilityRole="alert" style={{ color: theme.text }}>{errors.password}</Text>}
+            {errors.password && <Text accessibilityRole="alert" style={{ color: tokens.colors.destructive, fontSize: 13 }}>{errors.password}</Text>}
           </View>
           <Pressable accessibilityRole="button" accessibilityState={{ disabled, busy: status === 'loading' }}
             disabled={disabled} onPress={() => { void handleSubmit(); }}
-            style={({ pressed }) => [styles.button, { backgroundColor: '#3155ef', opacity: disabled || pressed ? 0.6 : 1 }]}>
-            {status === 'loading' && <ActivityIndicator color="#fff" />}
-            <Text style={[styles.button_text, { color: '#fff' }]}>
+            style={({ pressed }) => [styles.button, { backgroundColor: tokens.colors.accent, borderRadius: tokens.radius.button, opacity: disabled || pressed ? 0.65 : 1 }]}>
+            {status === 'loading' && <ActivityIndicator color={tokens.colors.accent_ink} />}
+            <Text style={[styles.button_text, { color: tokens.colors.accent_ink }]}>
               {status === 'loading' ? 'Signing in…' : status === 'success' ? 'Signed in' : 'Sign in'}
             </Text>
           </Pressable>
@@ -212,11 +215,12 @@ export function SignIn({ initial_email = '', onSignedIn, onBusyChange }: SignInP
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { flexGrow: 1, justifyContent: 'center', padding: 24 },
-  form: { width: '100%', maxWidth: 340, alignSelf: 'center', gap: 16, backgroundColor: '#fffdf9', padding: 24, borderRadius: 25 },
-  title: { fontFamily: 'Nunito', fontSize: 27, fontWeight: '900', textAlign: 'center' },
-  field: { gap: 8 },
-  input: { fontFamily: 'Nunito', backgroundColor: '#f2f4fb', minHeight: 48, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, fontSize: 16 },
-  button: { minHeight: 48, borderRadius: 12, padding: 14, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8 },
-  button_text: { fontFamily: 'Nunito', fontSize: 16, fontWeight: '800' },
+  content: { flexGrow: 1, justifyContent: 'center', padding: 20 },
+  form: { width: '100%', maxWidth: 360, alignSelf: 'center', gap: 16, padding: 22, borderWidth: 1 },
+  title: { fontFamily: 'Nunito', fontSize: 26, fontWeight: '800', letterSpacing: -0.4, textAlign: 'center' },
+  field: { gap: 6 },
+  label: { fontSize: 14, fontWeight: '600' },
+  input: { minHeight: 48, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, fontSize: 15 },
+  button: { minHeight: 50, padding: 14, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8 },
+  button_text: { fontSize: 15, fontWeight: '700' },
 });

@@ -1,0 +1,112 @@
+{
+  "tool": "mobile-design-review",
+  "version": 1,
+  "date": "2026-12-25T19:21:00-08:00",
+  "pass": "static-only",
+  "designScore": "B+",
+  "slopScore": "A",
+  "categories": {
+    "navigation": "B+",
+    "screen_anatomy": "A-",
+    "typography": "A",
+    "color_theming": "A",
+    "surfaces_grouping": "A",
+    "states": "B",
+    "interaction_motion": "A",
+    "forms_input": "A-",
+    "performance_signals": "A-",
+    "copy_content": "A"
+  },
+  "findings": [
+    {
+      "id": "FINDING-001",
+      "impact": "high",
+      "category": "color_theming",
+      "summary": "228 inline hex values across src/ with 3 competing color systems",
+      "tell": "#6",
+      "status": "fixed"
+    },
+    {
+      "id": "FINDING-002",
+      "impact": "high",
+      "category": "color_theming",
+      "summary": "No dark mode parity (userInterfaceStyle locked light; useTheme hardcoded colors.light)",
+      "status": "fixed"
+    },
+    {
+      "id": "FINDING-003",
+      "impact": "high",
+      "category": "states",
+      "summary": "Spinner-only loading (ActivityIndicator) with no reusable skeleton components yet",
+      "tell": "#37",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-004",
+      "impact": "medium",
+      "category": "copy_content",
+      "summary": "Emoji icons used as UI chrome instead of one clean icon family",
+      "tell": "#1",
+      "status": "fixed"
+    },
+    {
+      "id": "FINDING-005",
+      "impact": "medium",
+      "category": "color_theming",
+      "summary": "Disconnected splash, auth, and main app palettes",
+      "status": "fixed"
+    },
+    {
+      "id": "FINDING-006",
+      "impact": "medium",
+      "category": "navigation",
+      "summary": "Leftover starter explore.tsx, unused app-tabs.tsx, commented friends tab, duplicate camera export",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-007",
+      "impact": "medium",
+      "category": "navigation",
+      "summary": "Hand-rolled Modal + PanResponder profile sheet and state-based onboarding",
+      "tell": "#16/#26",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-008",
+      "impact": "medium",
+      "category": "performance_signals",
+      "summary": "TripListScreen migrated to FlatList; TripDetailScreen uses 2-col aspect-ratio masonry grid",
+      "tell": "#13",
+      "status": "improved"
+    },
+    {
+      "id": "FINDING-009",
+      "impact": "medium",
+      "category": "typography",
+      "summary": "Missing Dynamic Type bounds and 4 en/em-dashes in UI copy",
+      "tell": "#33",
+      "status": "fixed"
+    },
+    {
+      "id": "FINDING-010",
+      "impact": "high",
+      "category": "interaction_motion",
+      "summary": "MapScreen trip bar lacked live drag tracking, stale expanded check, tiny grab zone, and root GestureHandlerRootView",
+      "status": "fixed"
+    },
+    {
+      "id": "FINDING-011",
+      "impact": "medium",
+      "category": "color_theming",
+      "summary": "Map header text no-name in Dark mode sits over bright map tiles without a pill backdrop",
+      "status": "open"
+    }
+  ],
+  "unverified": [
+    "native launcher icon and splash screen after rebuild",
+    "Polaroid print slot and flash burst alignment on real devices",
+    "keyboard behavior on device",
+    "Dynamic Type 1.3x+ font scale",
+    "edge-to-edge Android navigation bar"
+  ]
+}

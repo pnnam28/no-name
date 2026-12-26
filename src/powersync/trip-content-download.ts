@@ -138,7 +138,6 @@ export async function downloadTripContentFile(
     const temp_file = new File(dir, `${file_name}.tmp`);
     const target_file = new File(dir, file_name);
     let moved = false;
-    console.log("target_file",target_file.uri)
 
     try {
       // Signed storage URL already supplies authorization. Never attach app tokens.
@@ -155,7 +154,6 @@ export async function downloadTripContentFile(
       if (!target_file.exists || target_file.size <= 0) {
         throw new TripContentDownloadError('The downloaded file could not be saved.');
       }
-      console.log("downloaded ",target_file)
       await updateTripContentFileMetaData({
         id: input.file.id,
         meta_data: {

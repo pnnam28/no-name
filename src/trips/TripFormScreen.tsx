@@ -16,7 +16,7 @@ import {
   saveLocalTripCover,
   uploadTripCover,
 } from '@/powersync/trip-cover-upload';
-import { Button, Feedback, Field, Page, ui } from '@/features/ui';
+import { Button, Feedback, Field, Page, useUiStyles } from '@/features/ui';
 import { TripDateTimeField } from './TripDateTimeField';
 import { parseTripDateTime } from './trip-date-time';
 export default function TripFormScreen() {
@@ -24,6 +24,7 @@ export default function TripFormScreen() {
         id?: string;
     }>();
     const repo = useLocalData();
+    const { styles: ui } = useUiStyles();
     const [new_id] = useState(() => randomUUID());
     const [name, setName] = useState('');
     const [start_date, setStartDate] = useState<Date | null>(null);
@@ -105,13 +106,13 @@ export default function TripFormScreen() {
         lock.current = false;
         setBusy(false);
     } }
-    return <Page title={id ? 'Trip details' : 'A new adventure'} back><Feedback text={error}/><Field label="Trip name" placeholder="e.g. Weekend walk" value={name} onChangeText={setName} editable={!busy && !loading}/>
+    return <Page title={id ? 'Trip details' : 'New trip'} back><Feedback text={error}/><Field label="Trip name" placeholder="e.g. Weekend walk" value={name} onChangeText={setName} editable={!busy && !loading}/>
     <View style={ui.card}>
       <Text style={ui.label}>Trip cover · optional</Text>
-      {cover_uri && <Image accessibilityLabel="Trip cover preview" source={{ uri: cover_uri }} cachePolicy="memory-disk" contentFit="cover" style={{ width: '100%', height: 180, borderRadius: 18 }} />}
+      {cover_uri && <Image accessibilityLabel="Trip cover preview" source={{ uri: cover_uri }} cachePolicy="memory-disk" contentFit="cover" style={{ width: '100%', height: 180, borderRadius: 14 }} />}
       <Button title={cover_uri ? 'Change cover photo' : 'Choose cover photo'} secondary disabled={busy || loading} onPress={() => { void pickCover(); }} />
     </View>
     <View style={ui.card}><Text style={ui.label}>Trip dates · optional</Text><TripDateTimeField label="Starts" value={start_date} onChange={setStartDate} disabled={busy || loading}/><TripDateTimeField label="Ends" value={end_date} onChange={setEndDate} disabled={busy || loading}/><Text style={ui.small}>Choose the local date and time for each end of your trip.</Text></View>
-    <Text style={ui.copy}>🔒 Only you until shared</Text><Button title={id ? 'Save changes' : 'Create trip'} busyTitle="Saving…" busy={busy} disabled={loading} onPress={() => { void save(); }}/><Text style={ui.small}>Saved on this phone first. If storage is full, the save is canceled.</Text>
+    <Text style={ui.copy}>Private to you until shared.</Text><Button title={id ? 'Save changes' : 'Create trip'} busyTitle="Saving…" busy={busy} disabled={loading} onPress={() => { void save(); }}/><Text style={ui.small}>Saved on this phone first. If storage is full, the save is canceled.</Text>
   </Page>;
 }

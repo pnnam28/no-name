@@ -1,36 +1,57 @@
-import { DefaultTheme, ThemeProvider, Stack, router, useSegments } from 'expo-router';
+import { DarkTheme, DefaultTheme, ThemeProvider, Stack, router, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useFonts } from 'expo-font';
 import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AuthProvider, useAuthSession } from '@/backend/AuthProvider';
 import { PowerSyncProvider } from '@/powersync/PowerSyncProvider';
-
-
-
-
+import { useThemeTokens } from '@/hooks/use-theme';
+import { ThemePreferenceProvider } from '@/theme/ThemePreferenceProvider';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function TabLayout() {
-  const [fonts_loaded, font_error] = useFonts({ Nunito: require('../../assets/fonts/Nunito.ttf') });
-  useEffect(() => {
-    if (fonts_loaded || font_error) void SplashScreen.hideAsync();
-  }, [fonts_loaded, font_error]);
   return (
-    <ThemeProvider value={{ ...DefaultTheme, colors: { ...DefaultTheme.colors, background: '#c9edff', primary: '#3155ef' } }}>
-      <StatusBar style="dark" />
-      <AuthProvider>
-        <PowerSyncProvider>
-          <AuthenticatedRouter />
-        </PowerSyncProvider>
-      </AuthProvider>
-
-    </ThemeProvider>
+    <ThemePreferenceProvider>
+      <AppShell />
+    </ThemePreferenceProvider>
   );
 }
 
-  function AuthenticatedRouter() {
+function AppShell() {
+  const [fonts_loaded, font_error] = useFonts({ Nunito: require('../../assets/fonts/Nunito.ttf') });
+  const tokens = useThemeTokens();
+  useEffect(() => {
+    if (fonts_loaded || font_error) void SplashScreen.hideAsync();
+  }, [fonts_loaded, font_error]);
+  const base_theme = tokens.is_dark ? DarkTheme : DefaultTheme;
+  const navigation_theme = {
+    ...base_theme,
+    colors: {
+      ...base_theme.colors,
+      background: tokens.colors.background,
+      card: tokens.colors.surface,
+      text: tokens.colors.text_primary,
+      border: tokens.colors.border,
+      primary: tokens.colors.accent,
+    },
+  };
+  return (
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: tokens.colors.background }}>
+      <ThemeProvider value={navigation_theme}>
+        <StatusBar style={tokens.is_dark ? 'light' : 'dark'} />
+        <AuthProvider>
+          <PowerSyncProvider>
+            <AuthenticatedRouter />
+          </PowerSyncProvider>
+        </AuthProvider>
+      </ThemeProvider>
+    </GestureHandlerRootView>
+  );
+}
+
+function AuthenticatedRouter() {
   const session = useAuthSession();
   const is_authenticated = session.status === 'authenticated';
   const segments = useSegments();

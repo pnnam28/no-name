@@ -14,12 +14,12 @@ export const MotionPressable = forwardRef<ComponentRef<typeof Pressable>, Pressa
   return <AnimatedPressable {...props} ref={ref} disabled={disabled}
     onPressIn={event => {
       setPressed(true);
-      scale.set(withTiming(0.975, { duration: 90, reduceMotion: ReduceMotion.System }));
+      scale.set(withTiming(0.955, { duration: 85, reduceMotion: ReduceMotion.System }));
       onPressIn?.(event);
     }}
     onPressOut={event => {
       setPressed(false);
-      scale.set(withSpring(1, { damping: 20, stiffness: 320, reduceMotion: ReduceMotion.System }));
+      scale.set(withSpring(1, { damping: 14, stiffness: 320, reduceMotion: ReduceMotion.System }));
       onPressOut?.(event);
     }}
     style={[typeof style === 'function' ? style({ pressed: !disabled && pressed, hovered: false }) : style, animated_style]}

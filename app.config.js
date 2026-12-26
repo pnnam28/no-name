@@ -5,7 +5,7 @@ const plugins = [
   [
     'expo-splash-screen',
     {
-      backgroundColor: '#208AEF',
+      backgroundColor: '#F8F2E8',
       image: './assets/images/splash-icon.png',
       imageWidth: 76,
     },
@@ -69,9 +69,9 @@ module.exports = {
     orientation: 'portrait',
     icon: './assets/images/icon.png',
     scheme: 'noname',
-    userInterfaceStyle: 'light',
+    userInterfaceStyle: 'automatic',
     ios: {
-      icon: './assets/expo.icon',
+      icon: './assets/images/icon.png',
       bundleIdentifier: 'com.nonamev1.vivu',
       usesAppleSignIn: true,
       infoPlist: {
@@ -84,7 +84,7 @@ module.exports = {
     android: {
       package: 'com.nonamev1.vivu',
       adaptiveIcon: {
-        backgroundColor: '#E6F4FE',
+        backgroundColor: '#F8F2E8',
         foregroundImage: './assets/images/android-icon-foreground.png',
         backgroundImage: './assets/images/android-icon-background.png',
         monochromeImage: './assets/images/android-icon-monochrome.png',

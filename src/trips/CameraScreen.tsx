@@ -35,6 +35,8 @@ import { list_trips_sql, mapPowerSyncTrip, type PowerSyncTripRow } from '@/power
 import { createTripContentCard, createTripContentFile } from '@/powersync/trip-content';
 import { uploadTripContentFile } from '@/powersync/trip-content-upload';
 import { useCurrentTrip } from './CurrentTripProvider';
+import { useThemeTokens } from '@/hooks/use-theme';
+import type { ThemeTokens } from '@/theme/tokens';
 
 const max_video_seconds = 15;
 
@@ -46,6 +48,8 @@ interface CapturedMedia {
 
 export default function CameraScreen() {
   const insets = useSafeAreaInsets();
+  const tokens = useThemeTokens();
+  const styles = useMemo(() => createStyles(tokens), [tokens]);
   const repo = useLocalData();
   const { profile } = useProfile();
   const owner_id = profile?.id || repo.user_id;
@@ -333,7 +337,7 @@ export default function CameraScreen() {
   if (!camera_permission) {
     return (
       <View style={styles.permission_screen}>
-        <ActivityIndicator color="#8b80ff" />
+        <ActivityIndicator color={tokens.colors.accent} />
       </View>
     );
   }
@@ -473,7 +477,7 @@ export default function CameraScreen() {
             value={note}
             onChangeText={setNote}
             placeholder="Add a note (optional)"
-            placeholderTextColor="#596377"
+            placeholderTextColor={tokens.colors.text_muted}
             editable={!saving}
             style={styles.note_input}
           />
@@ -516,7 +520,7 @@ export default function CameraScreen() {
 
           <Pressable accessibilityRole="button" accessibilityState={{ disabled: saving || !effective_trip_id, busy: saving }} disabled={saving || !effective_trip_id}
             onPress={() => { void saveCapturedMedia(); }} style={[styles.primary_button, (saving || !effective_trip_id) && styles.button_disabled]}>
-            <ActivityIndicator animating={saving} color="#253348" style={{ position: 'absolute', left: 18, opacity: saving ? 1 : 0 }} />
+            <ActivityIndicator animating={saving} color={tokens.colors.accent_ink} style={{ position: 'absolute', left: 18, opacity: saving ? 1 : 0 }} />
             <Text style={styles.primary_button_text}>{saving ? 'Saving…' : 'Save memory'}</Text>
           </Pressable>
           <Text style={[styles.location_hint, { textAlign: 'center' }]}>Saved to your phone first · uploads in the background</Text>
@@ -630,165 +634,149 @@ export default function CameraScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  camera_screen: { flex: 1, backgroundColor: '#111015' },
-  top_bar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    zIndex: 10,
-    elevation: 4,
-  },
-  control_pill: {
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 20,
-    backgroundColor: 'rgba(17,16,21,0.58)',
-  },
-  control_text: { fontFamily: 'Nunito', fontSize: 13, fontWeight: '800', color: '#fffdf9' },
-  recording_badge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 18,
-    backgroundColor: 'rgba(220,38,38,0.85)',
-  },
-  recording_dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#fff' },
-  bottom_bar: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    alignItems: 'center',
-    gap: 16,
-    paddingHorizontal: 20,
-  },
-  mode_row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  mode_pill: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 18,
-    backgroundColor: 'rgba(17,16,21,0.58)',
-  },
-  mode_pill_active: { backgroundColor: '#ffe36b' },
-  mode_text: { fontFamily: 'Nunito', fontSize: 13, fontWeight: '800', color: '#fffdf9' },
-  mode_text_active: { color: '#253348' },
-  shutter_outer: {
-    width: 78,
-    height: 78,
-    borderRadius: 39,
-    borderWidth: 4,
-    borderColor: '#fffdf9',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  shutter_inner: { width: 62, height: 62, borderRadius: 31, backgroundColor: '#fffdf9' },
-  shutter_video: { backgroundColor: '#ef4444' },
-  shutter_recording: { width: 32, height: 32, borderRadius: 8 },
-  camera_error: {
-    fontFamily: 'Nunito',
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#ffe36b',
-    textAlign: 'center',
-    backgroundColor: 'rgba(17,16,21,0.72)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 12,
-  },
-  permission_screen: {
-    flex: 1,
-    backgroundColor: '#fff6e9',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 28,
-    gap: 14,
-  },
-  permission_title: { fontFamily: 'Nunito', fontSize: 24, fontWeight: '900', color: '#253348' },
-  permission_body: { fontFamily: 'Nunito', fontSize: 15, color: '#596377', textAlign: 'center', lineHeight: 22 },
-  primary_button: {
-    minHeight: 52,
-    paddingHorizontal: 22,
-    borderRadius: 17,
-    backgroundColor: '#ffe36b',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  button_disabled: { opacity: 0.5 },
-  primary_button_text: { fontFamily: 'Nunito', fontSize: 16, fontWeight: '900', color: '#253348' },
-  destination_row: { minHeight: 48, padding: 12, borderRadius: 15, backgroundColor: '#e7defb', gap: 4 },
-  destination_name: { fontFamily: 'Nunito', fontWeight: '900', fontSize: 16, color: '#253348' },
-  review_screen: { flex: 1, backgroundColor: '#fff6e9', paddingHorizontal: 18, gap: 12 },
-  review_header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  review_title: { fontFamily: 'Nunito', fontSize: 18, fontWeight: '900', color: '#253348' },
-  pill_button: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, backgroundColor: '#fffdf9' },
-  pill_button_text: { fontFamily: 'Nunito', fontSize: 14, fontWeight: '800', color: '#253348' },
-  review_media_wrap: { flex: 1, minHeight: 140, borderRadius: 24, overflow: 'hidden', backgroundColor: '#111015' },
-  review_media: { width: '100%', height: '100%' },
-  review_panel: { gap: 10, padding: 14, borderRadius: 22, backgroundColor: '#fffdf9' },
-  section_label: { fontFamily: 'Nunito', fontSize: 13, fontWeight: '800', color: '#596377' },
-  trip_chip_row: { gap: 8 },
-  trip_chip: {
-    maxWidth: 180,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 18,
-    backgroundColor: '#f3f1ea',
-    borderWidth: 1,
-    borderColor: '#ded8ca',
-  },
-  trip_chip_active: { backgroundColor: '#ffe36b', borderColor: '#ffe36b' },
-  trip_chip_text: { fontFamily: 'Nunito', fontSize: 13, fontWeight: '800', color: '#253348' },
-  trip_chip_text_active: { fontFamily: 'Nunito', fontSize: 13, fontWeight: '900', color: '#253348' },
-  note_input: {
-    minHeight: 44,
-    paddingHorizontal: 14,
-    borderRadius: 16,
-    backgroundColor: '#f8f7f1',
-    borderWidth: 1,
-    borderColor: '#ded8ca',
-    fontFamily: 'Nunito',
-    fontSize: 14,
-    color: '#253348',
-  },
-  location_row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 14,
-    backgroundColor: '#f8f7f1',
-    borderWidth: 1,
-    borderColor: '#ded8ca',
-  },
-  location_label: {
-    fontFamily: 'Nunito',
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#253348',
-  },
-  location_hint: {
-    fontFamily: 'Nunito',
-    fontSize: 11,
-    color: '#596377',
-    marginTop: 2,
-  },
-  location_pill: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 12,
-    backgroundColor: '#e7defb',
-  },
-  location_pill_text: {
-    fontFamily: 'Nunito',
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#253348',
-  },
-  error_text: { fontFamily: 'Nunito', fontSize: 13, fontWeight: '700', color: '#dc2626' },
-});
+function createStyles(tokens: ThemeTokens) {
+  const c = tokens.colors;
+  const r = tokens.radius;
+  return StyleSheet.create({
+    camera_screen: { flex: 1, backgroundColor: '#141715' },
+    top_bar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 18,
+      zIndex: 10,
+      elevation: 4,
+    },
+    control_pill: {
+      paddingHorizontal: 14,
+      paddingVertical: 9,
+      borderRadius: r.full,
+      backgroundColor: 'rgba(20,23,21,0.58)',
+    },
+    control_text: { fontSize: 13, fontWeight: '700', color: '#F2F1EC' },
+    recording_badge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderRadius: r.full,
+      backgroundColor: 'rgba(194,65,65,0.9)',
+    },
+    recording_dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#FFFFFF' },
+    bottom_bar: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      alignItems: 'center',
+      gap: 16,
+      paddingHorizontal: 20,
+    },
+    mode_row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    mode_pill: {
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: r.full,
+      backgroundColor: 'rgba(20,23,21,0.58)',
+    },
+    mode_pill_active: { backgroundColor: c.accent },
+    mode_text: { fontSize: 13, fontWeight: '700', color: '#F2F1EC' },
+    mode_text_active: { color: c.accent_ink },
+    shutter_outer: {
+      width: 78,
+      height: 78,
+      borderRadius: 39,
+      borderWidth: 4,
+      borderColor: '#FFFFFF',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    shutter_inner: { width: 62, height: 62, borderRadius: 31, backgroundColor: '#FFFFFF' },
+    shutter_video: { backgroundColor: c.accent },
+    shutter_recording: { width: 32, height: 32, borderRadius: 8 },
+    camera_error: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: '#F6E6DF',
+      textAlign: 'center',
+      backgroundColor: 'rgba(20,23,21,0.78)',
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: r.chip,
+    },
+    permission_screen: {
+      flex: 1,
+      backgroundColor: c.background,
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: 28,
+      gap: 14,
+    },
+    permission_title: { fontFamily: 'Nunito', fontSize: 24, fontWeight: '800', color: c.text_primary },
+    permission_body: { fontSize: 15, color: c.text_muted, textAlign: 'center', lineHeight: 22 },
+    primary_button: {
+      minHeight: 52,
+      paddingHorizontal: 22,
+      borderRadius: r.button,
+      backgroundColor: c.accent,
+      borderBottomWidth: 3.5,
+      borderBottomColor: c.accent_lip,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    button_disabled: { opacity: 0.5 },
+    primary_button_text: { fontSize: 15, fontWeight: '700', color: c.accent_ink },
+    destination_row: { minHeight: 48, padding: 12, borderRadius: r.card - 4, backgroundColor: c.accent_soft, gap: 4 },
+    destination_name: { fontFamily: 'Nunito', fontWeight: '800', fontSize: 16, color: c.text_primary },
+    review_screen: { flex: 1, backgroundColor: c.background, paddingHorizontal: 18, gap: 12 },
+    review_header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    review_title: { fontFamily: 'Nunito', fontSize: 18, fontWeight: '800', color: c.text_primary },
+    pill_button: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: r.full, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border },
+    pill_button_text: { fontSize: 14, fontWeight: '600', color: c.text_primary },
+    review_media_wrap: { flex: 1, minHeight: 140, borderRadius: r.card, overflow: 'hidden', backgroundColor: '#141715' },
+    review_media: { width: '100%', height: '100%' },
+    review_panel: { gap: 10, padding: 14, borderRadius: r.card, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border },
+    section_label: { fontSize: 13, fontWeight: '600', color: c.text_muted },
+    trip_chip_row: { gap: 8 },
+    trip_chip: {
+      maxWidth: 180,
+      paddingHorizontal: 14,
+      paddingVertical: 9,
+      borderRadius: r.chip,
+      backgroundColor: c.surface_subtle,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    trip_chip_active: { backgroundColor: c.accent_soft, borderColor: c.accent },
+    trip_chip_text: { fontSize: 13, fontWeight: '600', color: c.text_primary },
+    trip_chip_text_active: { fontSize: 13, fontWeight: '700', color: c.accent },
+    note_input: {
+      minHeight: 46,
+      paddingHorizontal: 14,
+      borderRadius: r.input,
+      backgroundColor: c.surface_subtle,
+      borderWidth: 1,
+      borderColor: c.border,
+      fontSize: 14,
+      color: c.text_primary,
+    },
+    location_row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: r.input,
+      backgroundColor: c.surface_subtle,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    location_label: { fontSize: 13, fontWeight: '600', color: c.text_primary },
+    location_hint: { fontSize: 12, color: c.text_muted, marginTop: 2 },
+    location_pill: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: r.chip, backgroundColor: c.accent_soft },
+    location_pill_text: { fontSize: 12, fontWeight: '700', color: c.accent },
+    error_text: { fontSize: 13, fontWeight: '600', color: c.destructive },
+  });
+}

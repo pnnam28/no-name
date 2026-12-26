@@ -6,21 +6,22 @@
 import '@/global.css';
 
 import { Platform } from 'react-native';
+import { color_tokens } from '@/theme/tokens';
 
 export const colors = {
   light: {
-    text: '#211644',
-    background: '#fff1db',
-    background_element: '#fffdf9',
-    background_selected: '#dfd2ff',
-    text_secondary: '#75658d',
+    text: color_tokens.light.text_primary,
+    background: color_tokens.light.background,
+    background_element: color_tokens.light.surface,
+    background_selected: color_tokens.light.accent_soft,
+    text_secondary: color_tokens.light.text_muted,
   },
   dark: {
-    text: '#ffffff',
-    background: '#000000',
-    background_element: '#212225',
-    background_selected: '#2E3135',
-    text_secondary: '#B0B4BA',
+    text: color_tokens.dark.text_primary,
+    background: color_tokens.dark.background,
+    background_element: color_tokens.dark.surface,
+    background_selected: color_tokens.dark.accent_soft,
+    text_secondary: color_tokens.dark.text_muted,
   },
 } as const;
 

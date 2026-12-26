@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { Image } from 'expo-image';
-import { useTheme } from '@/hooks/use-theme';
+import { useTheme, useThemeTokens } from '@/hooks/use-theme';
 import { storeSignInSession } from '../backend/auth.store';
 import { TokenStorageError } from '../backend/utils/token-storage';
 import {
@@ -41,6 +41,7 @@ export function SocialAuthButtons({
   onError,
 }: SocialAuthButtonsProps) {
   const theme = useTheme();
+  const tokens = useThemeTokens();
   const in_progress = useRef(false);
   const [active_provider, setActiveProvider] = useState<SocialAuthProvider | null>(null);
   const is_disabled = disabled || active_provider !== null;
@@ -88,7 +89,7 @@ export function SocialAuthButtons({
         <View style={[styles.apple_wrapper, is_disabled && styles.disabled_opacity]}>
           <AppleAuthentication.AppleAuthenticationButton
             buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
-            buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+            buttonStyle={tokens.is_dark ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
             cornerRadius={12}
             style={styles.apple_button}
             onPress={() => {
@@ -113,10 +114,14 @@ export function SocialAuthButtons({
           }}
           style={({ pressed }) => [
             styles.google_button,
-            { opacity: is_disabled || pressed ? 0.6 : 1 },
+            {
+              backgroundColor: tokens.colors.surface,
+              borderColor: tokens.colors.border,
+              opacity: is_disabled || pressed ? 0.6 : 1,
+            },
           ]}>
           {active_provider === 'google' ? (
-            <ActivityIndicator color="#202b53" />
+            <ActivityIndicator color={tokens.colors.text_primary} />
           ) : (
             <>
               <Image
@@ -125,7 +130,7 @@ export function SocialAuthButtons({
                 contentFit="contain"
                 accessible={false}
               />
-              <Text style={styles.google_button_text}>Continue with Google</Text>
+              <Text style={[styles.google_button_text, { color: tokens.colors.text_primary }]}>Continue with Google</Text>
             </>
           )}
         </Pressable>
@@ -138,7 +143,7 @@ const styles = StyleSheet.create({
   container: { gap: 10 },
   divider_row: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 2 },
   divider_line: { flex: 1, height: StyleSheet.hairlineWidth, opacity: 0.4 },
-  divider_text: { fontFamily: 'Nunito', fontSize: 13, fontWeight: '700' },
+  divider_text: { fontSize: 13, fontWeight: '600' },
   apple_wrapper: { position: 'relative' },
   apple_button: { width: '100%', height: 48 },
   apple_loading_overlay: {
@@ -150,10 +155,8 @@ const styles = StyleSheet.create({
   },
   google_button: {
     minHeight: 48,
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#d0d5e6',
-    backgroundColor: '#fff',
     paddingHorizontal: 14,
     flexDirection: 'row',
     justifyContent: 'center',
@@ -165,10 +168,8 @@ const styles = StyleSheet.create({
     height: 20,
   },
   google_button_text: {
-    fontFamily: 'Nunito',
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#202b53',
+    fontSize: 15,
+    fontWeight: '600',
   },
   disabled_opacity: { opacity: 0.6 },
 });

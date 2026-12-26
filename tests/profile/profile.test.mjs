@@ -42,7 +42,7 @@ async function harness() {
       './ProfileProvider':url(prefix + `export function useProfile(){return c.profile_value;}`),
       './client':client,'@/backend/api/client':client,'react-native':native,'react':hooks,
       'react/jsx-runtime':pathToFileURL(require.resolve('react/jsx-runtime')).href,
-      '@/hooks/use-theme':url(`export function useTheme(){return{text:'#000',text_secondary:'#555',background:'#fff',background_element:'#eee',background_selected:'#ddd'};}`),
+      '@/hooks/use-theme':url(`export function useTheme(){return{text:'#000',text_secondary:'#555',background:'#fff',background_element:'#eee',background_selected:'#ddd'};}export function useThemeTokens(){return{mode:'light',is_dark:false,colors:{background:'#fff',surface:'#fff',surface_subtle:'#eee',text_primary:'#000',text_muted:'#555',border:'#ddd',accent:'#c9643b',accent_ink:'#fff',accent_soft:'#f6e6df',success:'#4e6b50',success_soft:'#e5efe6',destructive:'#c24141',destructive_soft:'#f9e6e6',scrim:'rgba(0,0,0,0.4)'},spacing:{xs:4,sm:8,md:12,lg:16,xl:20,xxl:24,xxxl:32},radius:{chip:12,input:12,button:16,card:18,sheet:24,full:999}}};`),
       'expo-image-picker':picker,'expo-image-manipulator':manipulator,'expo-file-system':filesystem,'expo/fetch':network,
       '@/components/ui/CenteredDialog':url('export function CenteredDialog({children}){return children;}'),
       '@/components/GlobeBackdrop':url('export function GlobeBackdrop(){return null;}'),
@@ -194,8 +194,8 @@ test('ONBOARDING-03 creation leads to optional avatar and skip never uploads',()
  find(s.tree,n=>n.props?.accessibilityLabel==='Username').props.onChangeText('user123');
  find(s.tree,n=>n.props?.accessibilityLabel==='Display name').props.onChangeText('Jamie');
  h.context.request=async()=>sample;
- find(s.render(),n=>n.props?.label==='That’s me →').props.onPress();await flush();
- assert.equal(complete,0);const tree=s.render();assert(renderToStaticMarkup(tree).includes('Put a face to it.'));
+ find(s.render(),n=>n.props?.label==='Continue').props.onPress();await flush();
+ assert.equal(complete,0);const tree=s.render();assert(renderToStaticMarkup(tree).includes('Add a photo'));
  find(tree,n=>n.props?.label==='Skip for now').props.onPress();assert.equal(complete,1);
  assert.equal(h.context.puts.length,0);assert.equal(h.context.permission_requests.length,0);
 }));

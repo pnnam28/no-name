@@ -4,7 +4,7 @@ import { ActivityIndicator, Image, KeyboardAvoidingView, Linking, Platform, Pres
 import { ApiError } from '@/backend/api/client';
 import { ProfileError, profileErrorMessage, users_api } from '@/backend/api/users';
 import type { Profile } from '@/backend/api/users';
-import { useTheme } from '@/hooks/use-theme';
+import { useTheme, useThemeTokens } from '@/hooks/use-theme';
 import { AvatarError, AvatarPermissionError, chooseAvatar, discardAvatar, uploadAvatar } from './avatar-upload';
 import type { AvatarUpload } from './avatar-upload';
 import { CenteredDialog } from '@/components/ui/CenteredDialog';
@@ -24,6 +24,7 @@ export function ProfileScreen({ disabled = false, onBusyChange, children, onboar
   const completion = useRef(onComplete);
   useEffect(() => { completion.current = onComplete; }, [onComplete]);
   const theme = useTheme();
+  const tokens = useThemeTokens();
   const profile = local_profile.profile;
   const loading = local_profile.loading;
   const load_error = local_profile.error;
@@ -85,7 +86,7 @@ export function ProfileScreen({ disabled = false, onBusyChange, children, onboar
   async function createProfile() {
     const clean_username = username.trim();
     if (!/^[A-Za-z0-9]{6,10}$/.test(clean_username)) {
-      throw new ProfileError('Username must be 6–10 ASCII letters or digits.');
+      throw new ProfileError('Username must be 6 to 10 ASCII letters or digits.');
     }
     try {
       const result = await users_api.createProfile(clean_username, display_name);
@@ -161,51 +162,51 @@ export function ProfileScreen({ disabled = false, onBusyChange, children, onboar
   }
 
 
-  if (onboarding) return <View style={{ flex: 1, backgroundColor: '#c9edff', justifyContent: 'center' }}>
+  if (onboarding) return <View style={{ flex: 1, backgroundColor: tokens.colors.background, justifyContent: 'center' }}>
     <GlobeBackdrop expanded />
     <CenteredDialog>
-      {loading ? <><ActivityIndicator color="#3155ef" /><Text style={onboarding_styles.copy}>Getting your profile…</Text></>
-        : load_error ? <><Text accessibilityRole="alert" style={onboarding_styles.copy}>{load_error}</Text><PrimaryButton label="Retry profile" onPress={retryProfile} /></>
+      {loading ? <><ActivityIndicator color={tokens.colors.accent} /><Text style={[onboarding_styles.copy, { color: tokens.colors.text_muted }]}>Getting your profile…</Text></>
+        : load_error ? <><Text accessibilityRole="alert" style={[onboarding_styles.copy, { color: tokens.colors.destructive }]}>{load_error}</Text><PrimaryButton label="Retry profile" onPress={retryProfile} /></>
         : !profile ? <>
-          <Text style={onboarding_styles.emoji}>👋</Text><Text style={onboarding_styles.kicker}>YOUR PROFILE · 1 OF 2</Text>
-          <Text accessibilityRole="header" style={onboarding_styles.title}>Hey, what’s your name?</Text>
-          <Text style={onboarding_styles.copy}>Let’s make this little world yours.</Text>
-          <Text style={onboarding_styles.label}>Your name</Text>
-          <TextInput accessibilityLabel="Display name" placeholder="e.g. Jamie" placeholderTextColor="#747e96" value={display_name} onChangeText={setDisplayName} editable={!blocked} style={onboarding_styles.input} />
-          <Text style={onboarding_styles.label}>Username</Text>
-          <TextInput accessibilityLabel="Username" placeholder="e.g. jamie01" placeholderTextColor="#747e96" value={username} onChangeText={setUsername} editable={!blocked} autoCapitalize="none" autoCorrect={false} maxLength={10} style={onboarding_styles.input} />
-          <Text style={onboarding_styles.hint}>6–10 letters or numbers. No spaces.</Text>
-          <PrimaryButton label="That’s me →" busy={busy} disabled={blocked || !display_name.trim()} onPress={() => { void runAction(createProfile); }} />
+          <Text style={[onboarding_styles.kicker, { color: tokens.colors.text_muted }]}>STEP 1 OF 2</Text>
+          <Text accessibilityRole="header" style={[onboarding_styles.title, { color: tokens.colors.text_primary }]}>Pick your name</Text>
+          <Text style={[onboarding_styles.copy, { color: tokens.colors.text_muted }]}>Choose a display name and username for your trips.</Text>
+          <Text style={[onboarding_styles.label, { color: tokens.colors.text_primary }]}>Your name</Text>
+          <TextInput accessibilityLabel="Display name" placeholder="e.g. Jamie" placeholderTextColor={tokens.colors.text_muted} value={display_name} onChangeText={setDisplayName} editable={!blocked} style={[onboarding_styles.input, { backgroundColor: tokens.colors.surface_subtle, borderColor: tokens.colors.border, color: tokens.colors.text_primary }]} />
+          <Text style={[onboarding_styles.label, { color: tokens.colors.text_primary }]}>Username</Text>
+          <TextInput accessibilityLabel="Username" placeholder="e.g. jamie01" placeholderTextColor={tokens.colors.text_muted} value={username} onChangeText={setUsername} editable={!blocked} autoCapitalize="none" autoCorrect={false} maxLength={10} style={[onboarding_styles.input, { backgroundColor: tokens.colors.surface_subtle, borderColor: tokens.colors.border, color: tokens.colors.text_primary }]} />
+          <Text style={[onboarding_styles.hint, { color: tokens.colors.text_muted }]}>6 to 10 letters or numbers. No spaces.</Text>
+          <PrimaryButton label="Continue" busy={busy} disabled={blocked || !display_name.trim()} onPress={() => { void runAction(createProfile); }} />
         </> : <>
-          <Text style={onboarding_styles.kicker}>YOUR PROFILE · 2 OF 2</Text>
+          <Text style={[onboarding_styles.kicker, { color: tokens.colors.text_muted }]}>STEP 2 OF 2</Text>
           {upload || avatar_url ? <Image accessibilityLabel="Avatar preview" source={{ uri: upload?.uri ?? avatar_url! }} style={onboarding_styles.avatar} />
-            : <View style={onboarding_styles.avatar}><Text style={onboarding_styles.initial}>{(profile.display_name || profile.username).slice(0, 1).toUpperCase()}</Text></View>}
-          <Text accessibilityRole="header" style={onboarding_styles.title}>Put a face to it.</Text>
-          <Text style={onboarding_styles.copy}>Add a photo, or keep your initial. Both look good on you.</Text>
+            : <View style={[onboarding_styles.avatar, { backgroundColor: tokens.colors.accent_soft }]}><Text style={[onboarding_styles.initial, { color: tokens.colors.accent }]}>{(profile.display_name || profile.username).slice(0, 1).toUpperCase()}</Text></View>}
+          <Text accessibilityRole="header" style={[onboarding_styles.title, { color: tokens.colors.text_primary }]}>Add a photo</Text>
+          <Text style={[onboarding_styles.copy, { color: tokens.colors.text_muted }]}>Optional. You can always keep your initial.</Text>
           {show_photo_settings && <PrimaryButton label="Open Settings" secondary disabled={blocked} onPress={() => { void runAction(openPhotoSettings); }} />}
           {upload ? <>
             <PrimaryButton label={upload.confirmation_attempted ? 'Retry saving photo' : 'Save photo'} busy={busy} disabled={blocked} onPress={() => { void runAction(async () => { await sendAvatar(); if (mounted.current) completion.current?.(); }); }} />
             <PrimaryButton label="Choose another photo" secondary disabled={blocked} onPress={discardSelection} />
-          </> : <PrimaryButton label="Choose a photo 📸" busy={busy} disabled={blocked} onPress={() => { void runAction(selectAvatar); }} />}
+          </> : <PrimaryButton label="Choose a photo" busy={busy} disabled={blocked} onPress={() => { void runAction(selectAvatar); }} />}
           <PrimaryButton label="Skip for now" secondary disabled={blocked} onPress={() => completion.current?.()} />
         </>}
-      {!!message && <Text accessibilityLiveRegion="polite" style={onboarding_styles.hint}>{message}</Text>}
+      {!!message && <Text accessibilityLiveRegion="polite" style={[onboarding_styles.hint, { color: tokens.colors.text_muted }]}>{message}</Text>}
     </CenteredDialog>
   </View>;
 
   if (profile && !editing) return <ScrollView contentContainerStyle={[styles.content, { alignItems: 'stretch', gap: 16 }]} keyboardShouldPersistTaps="handled">
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
       <Pressable accessibilityRole="button" accessibilityLabel="Change avatar" disabled={blocked} onPress={() => { void runAction(selectAvatar); }}>
-        {avatar_url ? <Image source={{ uri: avatar_url }} style={styles.avatar} /> : <View style={[styles.avatar, styles.center, { backgroundColor: '#dfd2ff' }]}><Text style={[styles.initial, { color: '#35225d' }]}>{(profile.display_name || profile.username).slice(0, 1).toUpperCase()}</Text></View>}
-        <View style={{ position: 'absolute', bottom: 0, right: 0, backgroundColor: '#a38bff', borderRadius: 16, padding: 8 }}><Text>📷</Text></View>
+        {avatar_url ? <Image source={{ uri: avatar_url }} style={styles.avatar} /> : <View style={[styles.avatar, styles.center, { backgroundColor: tokens.colors.accent_soft }]}><Text style={[styles.initial, { color: tokens.colors.accent }]}>{(profile.display_name || profile.username).slice(0, 1).toUpperCase()}</Text></View>}
+        <View style={{ position: 'absolute', bottom: 0, right: 0, backgroundColor: tokens.colors.accent, borderRadius: 14, paddingHorizontal: 8, paddingVertical: 4, borderWidth: 2, borderColor: tokens.colors.surface }}><Text style={{ color: tokens.colors.accent_ink, fontSize: 11, fontWeight: '700' }}>Edit</Text></View>
       </Pressable>
-      <View style={{ flex: 1, gap: 6 }}><Text style={[styles.title, { color: '#211644' }]}>{profile.display_name || profile.username}</Text><Text style={{ fontFamily: 'Nunito', color: '#75658d', fontSize: 16 }}>@{profile.username}</Text>
+      <View style={{ flex: 1, gap: 6 }}><Text style={[styles.title, { color: tokens.colors.text_primary }]}>{profile.display_name || profile.username}</Text><Text style={{ color: tokens.colors.text_muted, fontSize: 15 }}>@{profile.username}</Text>
         <Action label="Edit profile" secondary blocked={blocked} onPress={() => setEditing(true)} /></View>
     </View>
-    <Text style={[styles.hint, { color: '#75658d' }]}>{local_profile.cached ? '▣  Saved on this phone' : 'Your profile is up to date online'}</Text>
-    {!!(message || local_profile.notice || avatar_message) && <Text accessibilityLiveRegion="polite" style={{ color: '#75658d' }}>{message || local_profile.notice || avatar_message}</Text>}
+    <Text style={[styles.hint, { color: tokens.colors.text_muted }]}>{local_profile.cached ? 'Saved on this phone' : 'Your profile is up to date online'}</Text>
+    {!!(message || local_profile.notice || avatar_message) && <Text accessibilityLiveRegion="polite" style={{ color: tokens.colors.text_muted }}>{message || local_profile.notice || avatar_message}</Text>}
     {show_photo_settings && <Action label="Open photo settings" blocked={blocked} secondary onPress={() => { void runAction(openPhotoSettings); }} />}
-    {upload && <View style={{ gap: 12 }}><Image source={{ uri: upload.uri }} style={styles.preview} /><Text style={[styles.hint, { color: '#75658d' }]}>Preview · not saved yet</Text>
+    {upload && <View style={{ gap: 12 }}><Image source={{ uri: upload.uri }} style={styles.preview} /><Text style={[styles.hint, { color: tokens.colors.text_muted }]}>Preview · not saved yet</Text>
       <Action label={upload.confirmation_attempted ? 'Retry saving photo' : 'Save photo'} blocked={blocked} onPress={() => { void runAction(sendAvatar); }} />
       <Action label="Discard selection" blocked={blocked} secondary onPress={discardSelection} /></View>}
     <Action label="Refresh profile and photo" secondary blocked={blocked} onPress={() => { void local_profile.reload(); }} />
@@ -222,8 +223,8 @@ export function ProfileScreen({ disabled = false, onBusyChange, children, onboar
         <Action blocked={blocked} label="Retry profile" secondary onPress={retryProfile} />
       </View> : <>
         {profile && <View style={{ alignItems: 'center', gap: 10 }}>
-          {avatar_url ? <Image source={{ uri: avatar_url }} style={styles.avatar} /> : <View style={[styles.avatar, styles.center, { backgroundColor: '#dfd2ff' }]}><Text style={styles.initial}>{(profile.display_name || profile.username).slice(0, 1).toUpperCase()}</Text></View>}
-          <Text style={{ fontFamily: 'Nunito', color: '#75658d', fontSize: 16 }}>@{profile.username}</Text>
+          {avatar_url ? <Image source={{ uri: avatar_url }} style={styles.avatar} /> : <View style={[styles.avatar, styles.center, { backgroundColor: tokens.colors.accent_soft }]}><Text style={[styles.initial, { color: tokens.colors.accent }]}>{(profile.display_name || profile.username).slice(0, 1).toUpperCase()}</Text></View>}
+          <Text style={{ color: tokens.colors.text_muted, fontSize: 15 }}>@{profile.username}</Text>
         </View>}
         <View style={styles.intro}>
           <Text style={[styles.eyebrow, { color: theme.text_secondary }]}>{profile ? 'YOUR SPACE' : 'LET’S GET ACQUAINTED'}</Text>
@@ -237,7 +238,7 @@ export function ProfileScreen({ disabled = false, onBusyChange, children, onboar
           <TextInput accessibilityLabel="Username" value={username} onChangeText={setUsername} editable={!profile && !blocked}
             autoCapitalize="none" autoCorrect={false} maxLength={10} placeholder="e.g. nam123" placeholderTextColor={theme.text_secondary}
             style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.text_secondary, opacity: profile ? 0.65 : 1 }]} />
-          <Text style={[styles.hint, { color: theme.text_secondary }]}>{profile ? 'Your username cannot be changed here.' : '6–10 ASCII letters or numbers. No spaces or symbols.'}</Text>
+          <Text style={[styles.hint, { color: theme.text_secondary }]}>{profile ? 'Your username cannot be changed here.' : '6 to 10 ASCII letters or numbers. No spaces or symbols.'}</Text>
           <Text style={{ color: theme.text }}>Display name</Text>
           <TextInput accessibilityLabel="Display name" value={display_name} onChangeText={setDisplayName} editable={!blocked}
             placeholder="Your display name" placeholderTextColor={theme.text_secondary}
@@ -301,12 +302,12 @@ const onboarding_styles = StyleSheet.create({
 function Action({ label, onPress, secondary = false, unavailable = false, blocked = false }: {
     label: string; onPress: () => void; secondary?: boolean; unavailable?: boolean; blocked?: boolean;
   }) {
-    const theme = useTheme();
+    const tokens = useThemeTokens();
     const is_disabled = blocked || unavailable;
     return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: is_disabled }}
       disabled={is_disabled} onPress={onPress}
-      style={({ pressed }) => [styles.button, { backgroundColor: secondary ? '#dfd2ff' : '#ffe36b',
-        borderColor: theme.text_secondary, borderWidth: secondary ? 1 : 0, opacity: is_disabled || pressed ? 0.5 : 1 }]}>
-      <Text style={{ color: '#211644', fontFamily: 'Nunito', fontWeight: '900' }}>{label}</Text>
+      style={({ pressed }) => [styles.button, { backgroundColor: secondary ? tokens.colors.surface_subtle : tokens.colors.accent,
+        borderColor: tokens.colors.border, borderWidth: secondary ? 1 : 0, borderRadius: tokens.radius.button, opacity: is_disabled || pressed ? 0.55 : 1 }]}>
+      <Text style={{ color: secondary ? tokens.colors.text_primary : tokens.colors.accent_ink, fontWeight: '700', fontSize: 15 }}>{label}</Text>
     </Pressable>;
   }

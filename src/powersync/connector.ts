@@ -41,12 +41,14 @@ async function sendSupabaseMutation(
   const table = encodeURIComponent(entry.table);
   const id = encodeURIComponent(entry.id);
 
+  // Route user_references to the users schema; trip tables use supabase_schema.
+  const target_schema = entry.table === 'user_references' ? 'users' : supabase_schema;
   const headers: Record<string, string> = {
     apikey: supabase_anon_key,
     Authorization: `Bearer ${access_token}`,
     'Content-Type': 'application/json',
-    'Accept-Profile': supabase_schema,
-    'Content-Profile': supabase_schema,
+    'Accept-Profile': target_schema,
+    'Content-Profile': target_schema,
   };
 
   if (entry.op === UpdateType.PUT) {

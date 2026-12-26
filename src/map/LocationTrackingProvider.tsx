@@ -237,7 +237,7 @@ export function LocationTrackingProvider({ children }: PropsWithChildren) {
             return;
           } catch {
             // Fall back to foreground watchPositionAsync if native background service isn't rebuilt yet.
-            setTrackingError('Background service unavailable — tracking in foreground only.');
+            setTrackingError('Background service unavailable. Tracking in foreground only.');
           }
         } else {
           setTrackingError('Allow "All the time" location for background tracking. Running in foreground.');

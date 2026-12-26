@@ -7,6 +7,7 @@ import { openLocalDatabase } from './database';
 import { TripRepository } from './repository';
 import { saveErrorMessage } from './media';
 import { retryPendingTripContentUploads } from '@/powersync/trip-content-upload';
+import { useThemeTokens } from '@/hooks/use-theme';
 const local_context = createContext<TripRepository | null>(null);
 export function useLocalData() { const value = useContext(local_context); if (!value)
     throw new Error('Local database is not ready.'); return value; }
@@ -57,9 +58,10 @@ export function LocalDataProvider({ children }: PropsWithChildren) {
         });
         return () => listener.remove();
     }, [repo]);
+    const tokens = useThemeTokens();
     if (!repo)
-        return <View style={{ flex: 1, backgroundColor: '#fff1db', padding: 28, alignItems: 'center', justifyContent: 'center', gap: 16 }}>
-    {error ? <><Text accessibilityRole="alert" style={{ color: '#211644', textAlign: 'center' }}>{error}</Text><Pressable accessibilityRole="button" onPress={() => setAttempt(value => value + 1)} style={{ padding: 16, backgroundColor: '#ffe36b', borderRadius: 24 }}><Text>Retry local storage</Text></Pressable></> : <><ActivityIndicator color="#8b80ff"/><Text>Opening your trips…</Text></>}
+        return <View style={{ flex: 1, backgroundColor: tokens.colors.background, padding: 28, alignItems: 'center', justifyContent: 'center', gap: 16 }}>
+    {error ? <><Text accessibilityRole="alert" style={{ color: tokens.colors.text_primary, textAlign: 'center' }}>{error}</Text><Pressable accessibilityRole="button" onPress={() => setAttempt(value => value + 1)} style={{ paddingHorizontal: 18, paddingVertical: 12, backgroundColor: tokens.colors.accent, borderRadius: tokens.radius.button }}><Text style={{ color: tokens.colors.accent_ink, fontWeight: '700' }}>Retry local storage</Text></Pressable></> : <><ActivityIndicator color={tokens.colors.accent}/><Text style={{ color: tokens.colors.text_muted }}>Opening your trips…</Text></>}
   </View>;
     return <local_context.Provider value={repo}>{children}</local_context.Provider>;
 }
