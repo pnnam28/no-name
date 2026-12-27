@@ -34,6 +34,7 @@ import {
 } from '@/powersync/trip-content-download';
 import { getTripContentFileAccessUrl } from '@/powersync/trip-content-upload';
 import { useCurrentTrip } from '@/trips/CurrentTripProvider';
+import { useTutorial } from '@/onboarding/TutorialContext';
 import { TripSummaryCard } from '@/trips/TripSummaryCard';
 import { buildTripSummary, type TripSummaryPoint } from '@/trips/trip-summary';
 import { useLocationTracking, type TrackingAccuracyMode } from './LocationTrackingProvider';
@@ -57,6 +58,19 @@ export function MapScreen({ onProfile, onUpdates, onOpenTrip, active_trips = [],
     return all_trips.filter(trip => !active_ids.has(trip.id));
   }, [active_trips, all_trips]);
   const [tools_open, setToolsOpen] = useState(false);
+  const { maybeStartMapToolsTutorial, map_tools_open_signal } = useTutorial();
+  const last_tools_signal = useRef(map_tools_open_signal);
+  useEffect(() => {
+    if (map_tools_open_signal === last_tools_signal.current) return;
+    last_tools_signal.current = map_tools_open_signal;
+    const timer = setTimeout(() => {
+      setToolsOpen(true);
+      setSummaryPanelOpen(false);
+      setTrackingPanelOpen(false);
+      setLineToolOpen(false);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [map_tools_open_signal]);
   const [viewed_trip_id, setViewedTripId] = useState<string | null>(null);
   const target_trip_id = viewed_trip_id ?? replay_trip_id ?? effective_trip?.id ?? null;
   const displayed_trip = useMemo(
@@ -478,7 +492,7 @@ export function MapScreen({ onProfile, onUpdates, onOpenTrip, active_trips = [],
         <Text style={[styles.map_tool_text, { fontSize: 11 }, tokens.is_dark && styles.map_tool_text_active]}>{tokens.is_dark ? 'Light' : 'Dark'}</Text>
       </Pressable>}
       </MotionPanel>}
-      {!demo && <Pressable accessibilityRole="button" accessibilityLabel="Map tools" accessibilityState={{ expanded: tools_open }} onPress={() => { setToolsOpen(value => !value); setSummaryPanelOpen(false); setTrackingPanelOpen(false); setLineToolOpen(false); }} style={[styles.map_tool, styles.shadow, tools_open && styles.map_tool_active]}><Text style={[styles.map_tool_text, { fontSize: 11 }]}>Tools</Text></Pressable>}
+      {!demo && <Pressable accessibilityRole="button" accessibilityLabel="Map tools" accessibilityState={{ expanded: tools_open }} onPress={() => { const opening = !tools_open; setToolsOpen(opening); setSummaryPanelOpen(false); setTrackingPanelOpen(false); setLineToolOpen(false); if (opening) { void maybeStartMapToolsTutorial(Boolean(displayed_trip)); } }} style={[styles.map_tool, styles.shadow, tools_open && styles.map_tool_active]}><Text style={[styles.map_tool_text, { fontSize: 11 }]}>Tools</Text></Pressable>}
       <Pressable accessibilityRole="switch" accessibilityLabel="3D map" accessibilityState={{ checked: three_d_enabled }} accessibilityHint="Switch between flat streets and three-dimensional terrain" onPress={() => setThreeDEnabled(value => !value)} style={({ pressed }) => [styles.map_tool, styles.shadow, three_d_enabled && styles.map_tool_active, { opacity: pressed ? 0.72 : 1 }]}>
         <Text style={[styles.map_tool_text, three_d_enabled && styles.map_tool_text_active]}>3D</Text>
       </Pressable>

@@ -18,6 +18,10 @@ export interface TripContentCardMetaData {
   captured_at?: string | null;
   created_at?: string;
   updated_at?: string;
+  lens_id?: string | null;
+  lens_params?: Record<string, number> | null;
+  instant_sticker?: string | null;
+  orientation?: 'portrait' | 'landscape' | null;
 }
 
 export interface TripContentFileMetaData {

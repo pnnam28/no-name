@@ -3,6 +3,14 @@ const google_ios_url_scheme = process.env.EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME?.tri
 const plugins = [
   'expo-router',
   [
+    'expo-build-properties',
+    {
+      android: {
+        minSdkVersion: 26,
+      },
+    },
+  ],
+  [
     'expo-splash-screen',
     {
       backgroundColor: '#F8F2E8',

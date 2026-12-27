@@ -5,6 +5,10 @@ import { powersync_db } from './db';
 export interface UserReferenceData {
   tutorial_completed?: boolean;
   tutorial_completed_at?: string;
+  first_trip_tutorial_completed?: boolean;
+  first_trip_tutorial_completed_at?: string;
+  map_tools_tutorial_completed?: boolean;
+  map_tools_tutorial_completed_at?: string;
   [key: string]: unknown;
 }
 
@@ -13,13 +17,13 @@ interface PowerSyncUserReferenceRow {
   reference: string | null;
 }
 
-function localCacheKey(user_id: string): string {
-  return `user_ref.tutorial_completed.${user_id}`;
+function localCacheKey(user_id: string, scope = 'tutorial_completed'): string {
+  return `user_ref.${scope}.${user_id}`;
 }
 
-async function readLocalTutorialFlag(user_id: string): Promise<boolean> {
+async function readLocalTutorialFlag(user_id: string, scope = 'tutorial_completed'): Promise<boolean> {
   try {
-    const key = localCacheKey(user_id);
+    const key = localCacheKey(user_id, scope);
     const raw =
       Platform.OS === 'web'
         ? typeof globalThis.localStorage !== 'undefined'
@@ -32,9 +36,13 @@ async function readLocalTutorialFlag(user_id: string): Promise<boolean> {
   }
 }
 
-async function writeLocalTutorialFlag(user_id: string, completed: boolean): Promise<void> {
+async function writeLocalTutorialFlag(
+  user_id: string,
+  completed: boolean,
+  scope = 'tutorial_completed',
+): Promise<void> {
   try {
-    const key = localCacheKey(user_id);
+    const key = localCacheKey(user_id, scope);
     const value = completed ? 'true' : 'false';
     if (Platform.OS === 'web') {
       if (typeof globalThis.localStorage !== 'undefined') {
@@ -48,10 +56,17 @@ async function writeLocalTutorialFlag(user_id: string, completed: boolean): Prom
   }
 }
 
-export function parseUserReference(raw: string | null | undefined): UserReferenceData {
+export function parseUserReference(raw: string | object | null | undefined): UserReferenceData {
   if (!raw) return {};
+  if (typeof raw === 'object') {
+    return Array.isArray(raw) ? {} : (raw as UserReferenceData);
+  }
   try {
-    const parsed = JSON.parse(raw) as unknown;
+    let parsed: unknown = JSON.parse(raw);
+    // Unwrap double-encoded JSON strings (e.g. a JSON string stored inside a jsonb column).
+    if (typeof parsed === 'string') {
+      parsed = JSON.parse(parsed);
+    }
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       return parsed as UserReferenceData;
     }
@@ -122,5 +137,49 @@ export async function markTutorialCompleted(user_id: string): Promise<UserRefere
   } catch (error: unknown) {
     console.warn('Unable to sync tutorial completion to user_references:', error);
     return { tutorial_completed: true };
+  }
+}
+
+export async function hasCompletedFirstTripTutorial(user_id: string): Promise<boolean> {
+  if (!user_id) return false;
+  const reference = await getUserReference(user_id);
+  if (reference.first_trip_tutorial_completed === true) {
+    return true;
+  }
+  return readLocalTutorialFlag(user_id, 'first_trip_tutorial_completed');
+}
+
+export async function markFirstTripTutorialCompleted(user_id: string): Promise<UserReferenceData> {
+  await writeLocalTutorialFlag(user_id, true, 'first_trip_tutorial_completed');
+  try {
+    return await mergeUserReference(user_id, {
+      first_trip_tutorial_completed: true,
+      first_trip_tutorial_completed_at: new Date().toISOString(),
+    });
+  } catch (error: unknown) {
+    console.warn('Unable to sync first-trip tutorial completion to user_references:', error);
+    return { first_trip_tutorial_completed: true };
+  }
+}
+
+export async function hasCompletedMapToolsTutorial(user_id: string): Promise<boolean> {
+  if (!user_id) return false;
+  const reference = await getUserReference(user_id);
+  if (reference.map_tools_tutorial_completed === true) {
+    return true;
+  }
+  return readLocalTutorialFlag(user_id, 'map_tools_tutorial_completed');
+}
+
+export async function markMapToolsTutorialCompleted(user_id: string): Promise<UserReferenceData> {
+  await writeLocalTutorialFlag(user_id, true, 'map_tools_tutorial_completed');
+  try {
+    return await mergeUserReference(user_id, {
+      map_tools_tutorial_completed: true,
+      map_tools_tutorial_completed_at: new Date().toISOString(),
+    });
+  } catch (error: unknown) {
+    console.warn('Unable to sync map tools tutorial completion to user_references:', error);
+    return { map_tools_tutorial_completed: true };
   }
 }

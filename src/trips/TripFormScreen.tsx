@@ -17,6 +17,7 @@ import {
   uploadTripCover,
 } from '@/powersync/trip-cover-upload';
 import { Button, Feedback, Field, Page, useUiStyles } from '@/features/ui';
+import { useTutorial } from '@/onboarding/TutorialContext';
 import { TripDateTimeField } from './TripDateTimeField';
 import { parseTripDateTime } from './trip-date-time';
 export default function TripFormScreen() {
@@ -24,6 +25,7 @@ export default function TripFormScreen() {
         id?: string;
     }>();
     const repo = useLocalData();
+    const { maybeStartFirstTripTutorial } = useTutorial();
     const { styles: ui } = useUiStyles();
     const [new_id] = useState(() => randomUUID());
     const [name, setName] = useState('');
@@ -58,12 +60,12 @@ export default function TripFormScreen() {
         });
         return () => { active = false; };
     }, [id, repo.scope]);
-    async function pickCover() {
+    async function pickCover(source: 'library' | 'camera' = 'library') {
         if (lock.current) return;
         lock.current = true;
         setError('');
         try {
-            const asset = await chooseTripPhoto('library');
+            const asset = await chooseTripPhoto(source);
             if (asset) {
                 setCoverUri(asset.uri);
                 setCoverChanged(true);
@@ -94,10 +96,12 @@ export default function TripFormScreen() {
                 console.warn('Trip cover upload failed:', upload_error);
             });
         }
-        if (id)
+        if (id) {
             router.back();
-        else
+        } else {
             router.replace({ pathname: '/(main)/trip/[id]', params: { id: new_id } });
+            void maybeStartFirstTripTutorial(new_id);
+        }
     }
     catch (failure) {
         setError(saveErrorMessage(failure));
@@ -110,7 +114,8 @@ export default function TripFormScreen() {
     <View style={ui.card}>
       <Text style={ui.label}>Trip cover · optional</Text>
       {cover_uri && <Image accessibilityLabel="Trip cover preview" source={{ uri: cover_uri }} cachePolicy="memory-disk" contentFit="cover" style={{ width: '100%', height: 180, borderRadius: 14 }} />}
-      <Button title={cover_uri ? 'Change cover photo' : 'Choose cover photo'} secondary disabled={busy || loading} onPress={() => { void pickCover(); }} />
+      <Button title={cover_uri ? 'Retake cover photo' : 'Take cover photo'} secondary disabled={busy || loading} onPress={() => { void pickCover('camera'); }} />
+      <Button title={cover_uri ? 'Change from library' : 'Choose from library'} secondary disabled={busy || loading} onPress={() => { void pickCover('library'); }} />
     </View>
     <View style={ui.card}><Text style={ui.label}>Trip dates · optional</Text><TripDateTimeField label="Starts" value={start_date} onChange={setStartDate} disabled={busy || loading}/><TripDateTimeField label="Ends" value={end_date} onChange={setEndDate} disabled={busy || loading}/><Text style={ui.small}>Choose the local date and time for each end of your trip.</Text></View>
     <Text style={ui.copy}>Private to you until shared.</Text><Button title={id ? 'Save changes' : 'Create trip'} busyTitle="Saving…" busy={busy} disabled={loading} onPress={() => { void save(); }}/><Text style={ui.small}>Saved on this phone first. If storage is full, the save is canceled.</Text>

@@ -6,7 +6,7 @@ import { ProfileError, profileErrorMessage, users_api } from '@/backend/api/user
 import type { Profile } from '@/backend/api/users';
 import { useTheme, useThemeTokens } from '@/hooks/use-theme';
 import { AvatarError, AvatarPermissionError, chooseAvatar, discardAvatar, uploadAvatar } from './avatar-upload';
-import type { AvatarUpload } from './avatar-upload';
+import type { AvatarSource, AvatarUpload } from './avatar-upload';
 import { CenteredDialog } from '@/components/ui/CenteredDialog';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
 import { GlobeBackdrop } from '@/components/GlobeBackdrop';
@@ -111,9 +111,9 @@ export function ProfileScreen({ disabled = false, onBusyChange, children, onboar
     if (mounted.current) { showProfile(result); setEditing(false); setMessage('Display name saved.'); }
   }
 
-  async function selectAvatar() {
+  async function selectAvatar(source: AvatarSource = 'library') {
     setShowPhotoSettings(false);
-    const selected = await chooseAvatar();
+    const selected = await chooseAvatar(source);
     if (!selected) return;
     if (!mounted.current) { discardAvatar(selected); return; }
     if (selected_upload.current) discardAvatar(selected_upload.current);
@@ -125,9 +125,9 @@ export function ProfileScreen({ disabled = false, onBusyChange, children, onboar
   async function openPhotoSettings() {
     try {
       await Linking.openSettings();
-      if (mounted.current) setMessage('After allowing selected photos in Settings, return here and choose your avatar again.');
+      if (mounted.current) setMessage('After allowing camera or photo access in Settings, return here and try again.');
     } catch {
-      if (mounted.current) setMessage('Unable to open Settings. Open your device settings manually and allow photo access for this app.');
+      if (mounted.current) setMessage('Unable to open Settings. Open your device settings manually and allow camera or photo access for this app.');
     }
   }
 
@@ -187,7 +187,10 @@ export function ProfileScreen({ disabled = false, onBusyChange, children, onboar
           {upload ? <>
             <PrimaryButton label={upload.confirmation_attempted ? 'Retry saving photo' : 'Save photo'} busy={busy} disabled={blocked} onPress={() => { void runAction(async () => { await sendAvatar(); if (mounted.current) completion.current?.(); }); }} />
             <PrimaryButton label="Choose another photo" secondary disabled={blocked} onPress={discardSelection} />
-          </> : <PrimaryButton label="Choose a photo" busy={busy} disabled={blocked} onPress={() => { void runAction(selectAvatar); }} />}
+          </> : <>
+            <PrimaryButton label="Take a photo" busy={busy} disabled={blocked} onPress={() => { void runAction(() => selectAvatar('camera')); }} />
+            <PrimaryButton label="Choose from library" secondary busy={busy} disabled={blocked} onPress={() => { void runAction(() => selectAvatar('library')); }} />
+          </>}
           <PrimaryButton label="Skip for now" secondary disabled={blocked} onPress={() => completion.current?.()} />
         </>}
       {!!message && <Text accessibilityLiveRegion="polite" style={[onboarding_styles.hint, { color: tokens.colors.text_muted }]}>{message}</Text>}
@@ -196,13 +199,23 @@ export function ProfileScreen({ disabled = false, onBusyChange, children, onboar
 
   if (profile && !editing) return <ScrollView contentContainerStyle={[styles.content, { alignItems: 'stretch', gap: 16 }]} keyboardShouldPersistTaps="handled">
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Change avatar" disabled={blocked} onPress={() => { void runAction(selectAvatar); }}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Change avatar" disabled={blocked} onPress={() => { void runAction(() => selectAvatar('library')); }}>
         {avatar_url ? <Image source={{ uri: avatar_url }} style={styles.avatar} /> : <View style={[styles.avatar, styles.center, { backgroundColor: tokens.colors.accent_soft }]}><Text style={[styles.initial, { color: tokens.colors.accent }]}>{(profile.display_name || profile.username).slice(0, 1).toUpperCase()}</Text></View>}
         <View style={{ position: 'absolute', bottom: 0, right: 0, backgroundColor: tokens.colors.accent, borderRadius: 14, paddingHorizontal: 8, paddingVertical: 4, borderWidth: 2, borderColor: tokens.colors.surface }}><Text style={{ color: tokens.colors.accent_ink, fontSize: 11, fontWeight: '700' }}>Edit</Text></View>
       </Pressable>
       <View style={{ flex: 1, gap: 6 }}><Text style={[styles.title, { color: tokens.colors.text_primary }]}>{profile.display_name || profile.username}</Text><Text style={{ color: tokens.colors.text_muted, fontSize: 15 }}>@{profile.username}</Text>
         <Action label="Edit profile" secondary blocked={blocked} onPress={() => setEditing(true)} /></View>
     </View>
+    {!upload && (
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <View style={{ flex: 1 }}>
+          <Action label="Take a photo" secondary blocked={blocked} onPress={() => { void runAction(() => selectAvatar('camera')); }} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Action label="Choose photo" secondary blocked={blocked} onPress={() => { void runAction(() => selectAvatar('library')); }} />
+        </View>
+      </View>
+    )}
     <Text style={[styles.hint, { color: tokens.colors.text_muted }]}>{local_profile.cached ? 'Saved on this phone' : 'Your profile is up to date online'}</Text>
     {!!(message || local_profile.notice || avatar_message) && <Text accessibilityLiveRegion="polite" style={{ color: tokens.colors.text_muted }}>{message || local_profile.notice || avatar_message}</Text>}
     {show_photo_settings && <Action label="Open photo settings" blocked={blocked} secondary onPress={() => { void runAction(openPhotoSettings); }} />}
@@ -256,7 +269,10 @@ export function ProfileScreen({ disabled = false, onBusyChange, children, onboar
           {!!avatar_message && <Text style={[styles.hint, { color: theme.text_secondary }]}>{avatar_message}</Text>}
           <Text style={[styles.hint, { color: theme.text_secondary }]}>JPEG, up to 5 MiB. Selected photos are converted before uploading.</Text>
           {show_photo_settings && <Action blocked={blocked} label="Open Settings" secondary onPress={() => { void runAction(openPhotoSettings); }} />}
-          {!upload ? <Action blocked={blocked} label="Choose a photo" onPress={() => { void runAction(selectAvatar); }} /> : <>
+          {!upload ? <>
+            <Action blocked={blocked} label="Take a photo" onPress={() => { void runAction(() => selectAvatar('camera')); }} />
+            <Action blocked={blocked} label="Choose a photo" secondary onPress={() => { void runAction(() => selectAvatar('library')); }} />
+          </> : <>
             <Text style={{ color: theme.text }}>Selected photo · not yet confirmed</Text>
             <Image accessibilityLabel="Selected avatar preview" source={{ uri: upload.uri }} style={styles.preview} />
             <Action blocked={blocked} label={upload.confirmation_attempted ? 'Retry confirmation / upload' : 'Upload avatar'} onPress={() => { void runAction(sendAvatar); }} />

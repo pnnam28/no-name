@@ -255,28 +255,70 @@ function Home({ children }: PropsWithChildren) {
 
 function ReplayTutorialButton({ blocked, onOpen }: { blocked: boolean; onOpen: () => void }) {
   const tokens = useThemeTokens();
-  const { startTutorial } = useTutorial();
+  const { startTutorial, startFirstTripTutorial, startMapToolsTutorial } = useTutorial();
   return (
-    <Pressable
-      accessibilityRole="button"
-      disabled={blocked}
-      onPress={() => {
-        onOpen();
-        startTutorial();
-      }}
-      style={[
-        styles.button,
-        {
-          backgroundColor: tokens.colors.surface_subtle,
-          borderWidth: 1.5,
-          borderColor: tokens.colors.border,
-        },
-        blocked && { opacity: 0.5 },
-      ]}>
-      <Text style={[styles.button_text, { color: tokens.colors.text_primary }]}>
-        Replay tutorial
-      </Text>
-    </Pressable>
+    <View style={{ gap: 8 }}>
+      <Pressable
+        accessibilityRole="button"
+        disabled={blocked}
+        onPress={() => {
+          onOpen();
+          startTutorial();
+        }}
+        style={[
+          styles.button,
+          {
+            backgroundColor: tokens.colors.surface_subtle,
+            borderWidth: 1.5,
+            borderColor: tokens.colors.border,
+          },
+          blocked && { opacity: 0.5 },
+        ]}>
+        <Text style={[styles.button_text, { color: tokens.colors.text_primary }]}>
+          Replay intro tutorial
+        </Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        disabled={blocked}
+        onPress={() => {
+          onOpen();
+          void startFirstTripTutorial();
+        }}
+        style={[
+          styles.button,
+          {
+            backgroundColor: tokens.colors.surface_subtle,
+            borderWidth: 1.5,
+            borderColor: tokens.colors.border,
+          },
+          blocked && { opacity: 0.5 },
+        ]}>
+        <Text style={[styles.button_text, { color: tokens.colors.text_primary }]}>
+          Replay trip guide
+        </Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        disabled={blocked}
+        onPress={() => {
+          onOpen();
+          void startMapToolsTutorial();
+        }}
+        style={[
+          styles.button,
+          {
+            backgroundColor: tokens.colors.surface_subtle,
+            borderWidth: 1.5,
+            borderColor: tokens.colors.border,
+          },
+          blocked && { opacity: 0.5 },
+        ]}>
+        <Text style={[styles.button_text, { color: tokens.colors.text_primary }]}>
+          Replay map tools guide
+        </Text>
+      </Pressable>
+    </View>
   );
 }
 

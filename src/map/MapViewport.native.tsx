@@ -1,13 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Dimensions, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Location from 'expo-location';
 import Mapbox, { Camera, CircleLayer, Images, LineLayer, LocationPuck, MapView, MarkerView, RasterDemSource, ShapeSource, SymbolLayer, Terrain, UserTrackingMode } from '@rnmapbox/maps';
 import { map_style_url, mapbox_public_token, terrain_source_url } from './map.config';
 import { cinematicCamera, demo_cards_geojson, demo_route_geojson, routePosition } from './demo-route';
 import { buildRouteTimeline, computeCameraPose, interpolateRoute, type FocusTarget } from './camera-engine';
 import { MemoryThumbnail } from './MemoryThumbnail';
+import { MemoryBatchModal } from './MemoryBatchModal';
+import {
+  clusterMemoriesByRange,
+  clusterRadiusMetersForZoom,
+  formatBatchCount,
+} from './memory-clustering';
 import { default_route_line_style, sliceLineByProgress } from './route-line-style';
-import type { MapViewportProps } from './map.types';
+import type { MapMemoryPoint, MapViewportProps } from './map.types';
 
 const demo_card_images = {
   'demo-card-1': require('../../assets/test-images/1.jpg'),
@@ -160,9 +166,9 @@ export default function MapViewport({ onError, onReady, three_d_enabled = false,
       },
     };
   }, [line_progress, line_style.animated, route_coordinates]);
-  const [slideshow_items, setSlideshowItems] = useState<typeof trip_memories | null>(null);
-  const [slideshow_index, setSlideshowIndex] = useState(0);
-  const slide_width = Math.min(320, Dimensions.get('window').width - 72);
+  const [batch_items, setBatchItems] = useState<MapMemoryPoint[] | null>(null);
+  const [map_zoom, setMapZoom] = useState(14);
+  const reference_latitude = trip_memories[0]?.latitude ?? 37;
   const track_dots_geojson = useMemo(() => {
     const dots = trip_memories.filter(point => point.is_track_point);
     if (dots.length === 0) return null;
@@ -180,25 +186,9 @@ export default function MapViewport({ onError, onReady, three_d_enabled = false,
     };
   }, [trip_memories]);
   const grouped_memories = useMemo(() => {
-    const groups = new Map<
-      string,
-      { key: string; primary: (typeof trip_memories)[number]; items: (typeof trip_memories)[number][] }
-    >();
-    for (const point of trip_memories) {
-      // Empty track dots render as tiny CircleLayer dots instead of MarkerView cards.
-      if (point.is_track_point) continue;
-      const key = `${point.latitude.toFixed(5)},${point.longitude.toFixed(5)}`;
-      const existing = groups.get(key);
-      if (existing) {
-        existing.items.push(point);
-        // Show the newest memory thumbnail on top for co-located pins.
-        existing.primary = point;
-      } else {
-        groups.set(key, { key, primary: point, items: [point] });
-      }
-    }
-    return Array.from(groups.values());
-  }, [trip_memories]);
+    const radius_meters = clusterRadiusMetersForZoom(map_zoom, reference_latitude);
+    return clusterMemoriesByRange(trip_memories, radius_meters);
+  }, [trip_memories, map_zoom, reference_latitude]);
   const tracked_route_geojson = useMemo(() => {
     if (tracked_coordinates.length < 2) return null;
     return {
@@ -215,7 +205,14 @@ export default function MapViewport({ onError, onReady, three_d_enabled = false,
     scrollEnabled zoomEnabled rotateEnabled pitchEnabled={three_d_enabled} logoEnabled attributionEnabled scaleBarEnabled={false}
     compassEnabled compassFadeWhenNorth={false} compassPosition={{ bottom: 122, right: 22 }}
     attributionPosition={{ bottom: 122, left: 12 }} logoPosition={{ bottom: 122, left: 42 }}
-    onMapLoadingError={onError} onDidFinishLoadingStyle={onReady}>
+    onMapLoadingError={onError} onDidFinishLoadingStyle={onReady}
+    onMapIdle={state => {
+      const next_zoom = state.properties?.zoom;
+      if (typeof next_zoom === 'number' && Number.isFinite(next_zoom)) {
+        const rounded = Math.round(next_zoom);
+        setMapZoom(current => (current === rounded ? current : rounded));
+      }
+    }}>
     <Camera
       ref={camera}
       defaultSettings={{ centerCoordinate: [0, 20], zoomLevel: 1.5, pitch }}
@@ -320,112 +317,77 @@ export default function MapViewport({ onError, onReady, three_d_enabled = false,
         </View>
       </MarkerView>
     ))}
-    {(!demo_active || replay_real_trip) && grouped_memories.map(group => (
-      <MarkerView
-        key={group.key}
-        coordinate={[group.primary.longitude, group.primary.latitude]}
-        allowOverlap={true}
-        allowOverlapWithPuck={true}
-        allowZElevate={true}
-      >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={
-            group.items.length > 1
-              ? `${group.items.length} memories at this location`
-              : group.primary.note?.trim() || 'Open trip memory'
-          }
-          onPress={() => {
-            if (group.items.length > 1) {
-              setSlideshowIndex(0);
-              setSlideshowItems(group.items);
-            } else {
-              onMemoryPress?.(group.primary.id);
-            }
-          }}
-          style={styles.memory_marker_wrap}
+    {(!demo_active || replay_real_trip) && grouped_memories.map(group => {
+      const is_batch = group.items.length > 1;
+      const marker_size =
+        demo_active && cinematic
+          ? active_card_id && group.items.some(item => item.id === active_card_id)
+            ? 84
+            : 64
+          : 46;
+      const marker_radius = demo_active && cinematic ? 14 : 11;
+      return (
+        <MarkerView
+          key={group.key}
+          coordinate={[group.longitude, group.latitude]}
+          allowOverlap={true}
+          allowOverlapWithPuck={true}
+          allowZElevate={true}
         >
-          <View style={styles.memory_marker}>
-            <MemoryThumbnail
-              uri={group.primary.uri}
-              is_video={group.primary.is_video}
-              cache_key={group.primary.cache_key}
-              size={
-                demo_active && cinematic
-                  ? active_card_id && group.items.some(item => item.id === active_card_id)
-                    ? 84
-                    : 64
-                  : 46
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              is_batch
+                ? `${group.items.length} memories in this area. Tap to view all.`
+                : group.primary.note?.trim() || 'Open trip memory'
+            }
+            onPress={() => {
+              if (is_batch) {
+                setBatchItems(group.items);
+              } else {
+                onMemoryPress?.(group.primary.id);
               }
-              border_radius={demo_active && cinematic ? 14 : 11}
-            />
-          </View>
-          {group.items.length > 1 && (
-            <View style={styles.count_badge}>
-              <Text style={styles.count_badge_text}>{group.items.length}</Text>
-            </View>
-          )}
-        </Pressable>
-      </MarkerView>
-    ))}
-    <Modal
-      visible={!!slideshow_items}
-      transparent
-      animationType="fade"
-      onRequestClose={() => setSlideshowItems(null)}
-    >
-      <Pressable style={styles.slideshow_backdrop} onPress={() => setSlideshowItems(null)}>
-        <Pressable style={[styles.slideshow_card, { width: slide_width + 24 }]} onPress={() => {}}>
-          <View style={styles.slideshow_header}>
-            <Text style={styles.slideshow_title}>
-              {slideshow_items ? `${slideshow_index + 1} / ${slideshow_items.length}` : ''}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close slideshow"
-              onPress={() => setSlideshowItems(null)}
-            >
-              <Text style={styles.slideshow_close}>×</Text>
-            </Pressable>
-          </View>
-          <ScrollView
-            horizontal
-            pagingEnabled
-            showsHorizontalScrollIndicator={false}
-            onMomentumScrollEnd={event => {
-              const next_index = Math.round(event.nativeEvent.contentOffset.x / slide_width);
-              setSlideshowIndex(next_index);
             }}
+            style={styles.memory_marker_wrap}
           >
-            {slideshow_items?.map(item => (
-              <Pressable
-                key={item.id}
-                accessibilityRole="button"
-                accessibilityLabel={item.note?.trim() || 'Open memory'}
-                onPress={() => {
-                  setSlideshowItems(null);
-                  onMemoryPress?.(item.id);
-                }}
-                style={{ width: slide_width, gap: 8 }}
-              >
-                <MemoryThumbnail
-                  uri={item.uri}
-                  is_video={item.is_video}
-                  cache_key={item.cache_key}
-                  size={slide_width}
-                  border_radius={16}
-                />
-                {!!item.note && (
-                  <Text numberOfLines={2} style={styles.slideshow_note}>
-                    {item.note}
-                  </Text>
-                )}
-              </Pressable>
-            ))}
-          </ScrollView>
-        </Pressable>
-      </Pressable>
-    </Modal>
+            {is_batch && (
+              <View
+                pointerEvents="none"
+                style={[
+                  styles.batch_stack_back,
+                  {
+                    width: marker_size + 4,
+                    height: marker_size + 4,
+                    borderRadius: marker_radius + 3,
+                  },
+                ]}
+              />
+            )}
+            <View style={styles.memory_marker}>
+              <MemoryThumbnail
+                uri={group.primary.uri}
+                is_video={group.primary.is_video}
+                cache_key={group.primary.cache_key}
+                size={marker_size}
+                border_radius={marker_radius}
+              />
+            </View>
+            {is_batch && (
+              <View style={styles.count_badge}>
+                <Text style={styles.count_badge_text}>
+                  {formatBatchCount(group.items.length)}
+                </Text>
+              </View>
+            )}
+          </Pressable>
+        </MarkerView>
+      );
+    })}
+    <MemoryBatchModal
+      items={batch_items}
+      onClose={() => setBatchItems(null)}
+      onSelectMemory={memory_id => onMemoryPress?.(memory_id)}
+    />
     {demo_active && replay_real_trip && (
       <ShapeSource
         id="trip-replay-position"
@@ -466,14 +428,26 @@ export default function MapViewport({ onError, onReady, three_d_enabled = false,
 
 const styles = StyleSheet.create({
   memory_marker_wrap: {
-    paddingTop: 6,
-    paddingRight: 6,
+    paddingTop: 7,
+    paddingRight: 7,
+    paddingLeft: 4,
+    paddingBottom: 4,
+  },
+  batch_stack_back: {
+    position: 'absolute',
+    top: 3,
+    left: 0,
+    backgroundColor: '#F1E8DA',
+    borderWidth: 2,
+    borderColor: '#FFFDF9',
+    transform: [{ rotate: '-6deg' }],
+    elevation: 2,
   },
   memory_marker: {
     borderRadius: 14,
     borderWidth: 2.5,
     borderColor: '#fffdf9',
-    backgroundColor: '#dfd2ff',
+    backgroundColor: '#F1E8DA',
     overflow: 'hidden',
     elevation: 4,
   },
@@ -481,11 +455,11 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     right: 0,
-    minWidth: 20,
-    height: 20,
+    minWidth: 22,
+    height: 22,
     paddingHorizontal: 5,
-    borderRadius: 10,
-    backgroundColor: '#8b80ff',
+    borderRadius: 11,
+    backgroundColor: '#D46D44',
     borderWidth: 2,
     borderColor: '#fffdf9',
     alignItems: 'center',
@@ -494,7 +468,7 @@ const styles = StyleSheet.create({
   },
   count_badge_text: {
     fontFamily: 'Nunito',
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '900',
     color: '#fffdf9',
   },
@@ -510,44 +484,5 @@ const styles = StyleSheet.create({
   },
   leg_icon_text: {
     fontSize: 12,
-  },
-  slideshow_backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(33, 22, 68, 0.45)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-  },
-  slideshow_card: {
-    padding: 12,
-    borderRadius: 22,
-    backgroundColor: '#fffdf9',
-    gap: 10,
-  },
-  slideshow_header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 4,
-  },
-  slideshow_title: {
-    fontFamily: 'Nunito',
-    fontSize: 14,
-    fontWeight: '900',
-    color: '#211644',
-  },
-  slideshow_close: {
-    fontFamily: 'Nunito',
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#75658d',
-    paddingHorizontal: 6,
-  },
-  slideshow_note: {
-    fontFamily: 'Nunito',
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#211644',
-    paddingHorizontal: 4,
   },
 });

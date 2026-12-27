@@ -32,6 +32,21 @@ export const powersync_authenticator: Authenticator = {
   },
 };
 
+function normalizeMutationPayload(entry: CrudEntry): Record<string, unknown> {
+  const payload: Record<string, unknown> = { ...(entry.opData ?? {}) };
+  if (entry.table === 'user_references' && typeof payload.reference === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(payload.reference);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        payload.reference = parsed;
+      }
+    } catch {
+      // Keep the original string when it is not a JSON object.
+    }
+  }
+  return payload;
+}
+
 async function sendSupabaseMutation(
   entry: CrudEntry,
   access_token: string,
@@ -50,24 +65,47 @@ async function sendSupabaseMutation(
     'Accept-Profile': target_schema,
     'Content-Profile': target_schema,
   };
+  const payload = normalizeMutationPayload(entry);
 
   if (entry.op === UpdateType.PUT) {
+    if (entry.table === 'user_references') {
+      // Upsert user_references by id so existing remote rows do not fail with 23505.
+      headers.Prefer = 'resolution=merge-duplicates,return=minimal';
+      return fetch(`${base_url}/rest/v1/${table}?on_conflict=id`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ ...payload, id: entry.id }),
+        signal,
+      });
+    }
+
     // Plain INSERT with return=minimal avoids triggering SELECT/UPDATE RLS policies
     // before the matching trip_members owner row is uploaded.
     headers.Prefer = 'return=minimal';
     return fetch(`${base_url}/rest/v1/${table}`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ ...entry.opData, id: entry.id }),
+      body: JSON.stringify({ ...payload, id: entry.id }),
       signal,
     });
   }
 
   if (entry.op === UpdateType.PATCH) {
+    if (entry.table === 'user_references' && Object.keys(payload).length > 0) {
+      // Upsert on PATCH too so updates still save if the remote row was not created yet.
+      headers.Prefer = 'resolution=merge-duplicates,return=minimal';
+      return fetch(`${base_url}/rest/v1/${table}?on_conflict=id`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ ...payload, id: entry.id }),
+        signal,
+      });
+    }
+
     return fetch(`${base_url}/rest/v1/${table}?id=eq.${id}`, {
       method: 'PATCH',
       headers,
-      body: JSON.stringify(entry.opData ?? {}),
+      body: JSON.stringify(payload),
       signal,
     });
   }
@@ -86,11 +124,33 @@ const fatal_response_codes = [
   /^42501$/, // INSUFFICIENT PRIVILEGE (typically an RLS violation)
 ];
 
+// Additional schema/contract codes that should never deadlock optional user_references sync.
+const non_retryable_user_ref_codes = [
+  /^42P01$/, // undefined_table
+  /^42703$/, // undefined_column
+  /^PGRST106$/, // schema not exposed in PostgREST
+  /^PGRST204$/, // column not found in schema cache
+  /^PGRST205$/, // table not found in schema cache
+];
+
 function isFatalUploadError(code: unknown): boolean {
   return (
     typeof code === 'string' &&
     fatal_response_codes.some((regex) => regex.test(code))
   );
+}
+
+function isNonRetryableUserRefFailure(status: number, code: unknown): boolean {
+  if (isFatalUploadError(code)) {
+    return true;
+  }
+  if (
+    typeof code === 'string' &&
+    non_retryable_user_ref_codes.some((regex) => regex.test(code))
+  ) {
+    return true;
+  }
+  return status >= 400 && status < 500 && status !== 401 && status !== 408 && status !== 429;
 }
 
 export const uploadMutations: MutationUploader = async ({
@@ -132,13 +192,27 @@ export const uploadMutations: MutationUploader = async ({
             error_code = parsed.code;
           }
         } catch {
-          // Non-JSON error body; keep error_code undefined so it retries.
+          // Non-JSON error body; keep error_code undefined so retryable errors retry.
         }
 
         const error = new Error(
           `PowerSync upload failed (${entry.op} ${entry.table}/${entry.id}): ${response.status} ${error_text}`,
         ) as Error & { code?: string };
         error.code = error_code;
+
+        // Do not let a non-retryable user_references failure block trip/trip_content uploads in the FIFO queue.
+        if (
+          entry.table === 'user_references' &&
+          isNonRetryableUserRefFailure(response.status, error_code)
+        ) {
+          console.error(
+            'Skipping failed user_references upload so trip sync is not blocked:',
+            entry,
+            error,
+          );
+          continue;
+        }
+
         throw error;
       }
     }

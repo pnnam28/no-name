@@ -37,6 +37,7 @@ function getHighlightBox(
   height: number,
   top_inset: number,
   bottom_inset: number,
+  menu_slot = 0,
 ): HighlightBox {
   const tab_bar_height = 56 + bottom_inset;
   const tab_w = width / 3;
@@ -75,6 +76,59 @@ function getHighlightBox(
         height: 214,
         radius: 24,
       };
+    case 'trip_detail_summary':
+      return {
+        left: width - 172,
+        top: top_inset + 72,
+        width: 154,
+        height: 54,
+        radius: 22,
+      };
+    case 'trip_detail_add_memory':
+      return {
+        left: 16,
+        top: height - Math.max(bottom_inset, 12) - 66,
+        width: width - 32,
+        height: 58,
+        radius: 22,
+      };
+    case 'map_record_button':
+      return {
+        left: width - 116,
+        top: height - tab_bar_height - 128,
+        width: 88,
+        height: 44,
+        radius: 22,
+      };
+    case 'map_3d_button':
+      return {
+        left: width - 68,
+        top: top_inset + 190,
+        width: 54,
+        height: 54,
+        radius: 27,
+      };
+    case 'map_tools_button':
+      return {
+        left: width - 68,
+        top: top_inset + 134,
+        width: 54,
+        height: 54,
+        radius: 27,
+      };
+    case 'tools_summary_button':
+    case 'tools_tracking_button':
+    case 'tools_route_line_button':
+    case 'tools_theme_button':
+      // tools_menu sits right:60 inside map_tools (right:18, top:insets.top+138) with 10px padding + 1px border.
+      // Each 46x46 circular button is spaced by 10px gap (56px stride); step_index matches slot order.
+      return {
+        left: width - 139,
+        top: top_inset + 145 + menu_slot * 56,
+        width: 54,
+        height: 54,
+        radius: 27,
+      };
   }
 }
 
@@ -106,7 +160,7 @@ export function InteractiveTourOverlay() {
 
   if (!is_active || !current_step) return null;
 
-  const box = getHighlightBox(current_step.target, width, height, insets.top, insets.bottom);
+  const box = getHighlightBox(current_step.target, width, height, insets.top, insets.bottom, step_index);
   const is_last = step_index >= total_steps - 1;
   const tab_bar_height = 56 + insets.bottom;
 
@@ -114,7 +168,11 @@ export function InteractiveTourOverlay() {
   if (current_step.card_position === 'top') {
     card_anchor = { top: insets.top + 86 };
   } else if (current_step.card_position === 'middle') {
-    card_anchor = { top: Math.max(insets.top + 92, height * 0.28) };
+    card_anchor = { top: Math.max(insets.top + 148, height * 0.28) };
+  } else if (current_step.card_position === 'above_footer') {
+    card_anchor = { bottom: Math.max(insets.bottom, 12) + 84 };
+  } else if (current_step.card_position === 'above_trip_bar') {
+    card_anchor = { bottom: tab_bar_height + 210 };
   } else {
     card_anchor = { bottom: tab_bar_height + 18 };
   }

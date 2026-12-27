@@ -35,6 +35,7 @@ export function CurrentTripProvider({ children }: PropsWithChildren) {
   const { data: trip_rows, isLoading: trips_loading } = useQuery<PowerSyncTripRow>(list_trips_sql);
   const [reference_trip_id, setReferenceTripId] = useState<string | null>(null);
   const [loaded_scope, setLoadedScope] = useState<string | null>(null);
+  const [manually_cleared_scope, setManuallyClearedScope] = useState<string | null>(null);
   const setting_loaded = loaded_scope === repo.scope;
 
   const saved_trips = useMemo(() => trip_rows.map(mapPowerSyncTrip), [trip_rows]);
@@ -61,26 +62,45 @@ export function CurrentTripProvider({ children }: PropsWithChildren) {
     };
   }, [repo]);
 
-  // If the saved reference trip is no longer active, delete it from user_settings and reset.
+  // Auto-select the first active trip when none is saved yet (unless manually cleared),
+  // and fall back to the next active trip if the saved reference trip ends or is deleted.
   useEffect(() => {
-    if (!setting_loaded || trips_loading || !reference_trip_id) return;
-    const still_active = active_trips.some((trip) => trip.id === reference_trip_id);
-    if (!still_active) {
+    if (!setting_loaded || trips_loading) return;
+    if (!reference_trip_id) {
+      if (active_trips.length === 0 || manually_cleared_scope === repo.scope) return;
+      const first_id = active_trips[0].id;
       let active = true;
       void repo
-        .deleteSetting(reference_trip_setting_key)
+        .setSetting(reference_trip_setting_key, first_id)
         .then(() => {
-          if (active) setReferenceTripId(null);
+          if (active) setReferenceTripId(first_id);
         })
         .catch(() => undefined);
       return () => {
         active = false;
       };
     }
-  }, [active_trips, reference_trip_id, repo, setting_loaded, trips_loading]);
+    const still_active = active_trips.some((trip) => trip.id === reference_trip_id);
+    if (!still_active) {
+      const next_id = manually_cleared_scope === repo.scope ? null : (active_trips[0]?.id ?? null);
+      let active = true;
+      const write = next_id
+        ? repo.setSetting(reference_trip_setting_key, next_id)
+        : repo.deleteSetting(reference_trip_setting_key);
+      void write
+        .then(() => {
+          if (active) setReferenceTripId(next_id);
+        })
+        .catch(() => undefined);
+      return () => {
+        active = false;
+      };
+    }
+  }, [active_trips, manually_cleared_scope, reference_trip_id, repo, setting_loaded, trips_loading]);
 
   const selectReferenceTrip = useCallback(
     async (trip_id: string | null) => {
+      setManuallyClearedScope(trip_id === null ? repo.scope : null);
       setReferenceTripId(trip_id);
       if (trip_id === null) {
         await repo.deleteSetting(reference_trip_setting_key);
