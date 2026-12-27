@@ -243,6 +243,38 @@ export function cloneLensParams(params: LensParams): LensParams {
   return { ...params };
 }
 
+const lens_param_keys: readonly (keyof LensParams)[] = [
+  'fisheye',
+  'ca',
+  'glow',
+  'grain',
+  'vignette',
+  'leak',
+  'pixel',
+  'warmth',
+  'fade',
+  'sat',
+  'contrast',
+  'green_shadow',
+];
+
+export function hydrateLensParams(
+  lens_id: CameraLensId | string | null | undefined,
+  raw_params: Record<string, unknown> | null | undefined,
+): LensParams {
+  const base = cloneLensParams(getLensPreset(lens_id).params);
+  if (!raw_params || typeof raw_params !== 'object') {
+    return base;
+  }
+  for (const key of lens_param_keys) {
+    const value = raw_params[key];
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      base[key] = value;
+    }
+  }
+  return base;
+}
+
 export function clampUnit(value: number, fallback = 0): number {
   if (!Number.isFinite(value)) return fallback;
   return Math.max(0, Math.min(1, value));

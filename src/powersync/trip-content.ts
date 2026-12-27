@@ -21,6 +21,8 @@ export interface TripContentCardMetaData {
   lens_id?: string | null;
   lens_params?: Record<string, number> | null;
   instant_sticker?: string | null;
+  instant_sticker_placement?: { x: number; y: number } | null;
+  original_local_file_name?: string | null;
   orientation?: 'portrait' | 'landscape' | null;
 }
 

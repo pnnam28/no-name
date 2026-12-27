@@ -1,0 +1,9 @@
+expo.modules.subjectcutout.subject-cutout-pngs-0 /home/annguyen/no-name/modules/subject-cutout/android/build/generated/res/pngs/debug
+expo.modules.subjectcutout.subject-cutout-updated_navigation_xml-1 /home/annguyen/no-name/modules/subject-cutout/android/build/generated/updated_navigation_xml/debug
+expo.modules.subjectcutout.subject-cutout-mergeDebugResources-2 /home/annguyen/no-name/modules/subject-cutout/android/build/intermediates/incremental/debug/mergeDebugResources/merged.dir
+expo.modules.subjectcutout.subject-cutout-mergeDebugResources-3 /home/annguyen/no-name/modules/subject-cutout/android/build/intermediates/incremental/debug/mergeDebugResources/stripped.dir
+expo.modules.subjectcutout.subject-cutout-debug-4 /home/annguyen/no-name/modules/subject-cutout/android/build/intermediates/merged_res/debug/mergeDebugResources
+expo.modules.subjectcutout.subject-cutout-debug-5 /home/annguyen/no-name/modules/subject-cutout/android/build/intermediates/packaged_res/debug/packageDebugResources
+expo.modules.subjectcutout.subject-cutout-debug-6 /home/annguyen/no-name/modules/subject-cutout/android/src/debug/res
+expo.modules.subjectcutout.subject-cutout-main-7 /home/annguyen/no-name/modules/subject-cutout/android/src/main/res
+gradleHome-0 /home/annguyen/.gradle

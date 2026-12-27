@@ -21,7 +21,7 @@ import {
 import { SkiaCamera, type SkiaCameraRef, type SkiaOnFrameState } from 'react-native-vision-camera-skia';
 import { createSynchronizable } from 'react-native-worklets';
 import { Image } from 'expo-image';
-import { getInstantSticker } from './instant-stickers';
+import { resolveInstantSticker } from './instant-stickers';
 import {
   clean_lens_params,
   formatCcdDateStamp,
@@ -30,7 +30,12 @@ import {
   isCleanLens,
 } from './lens-presets';
 import { lens_shader_sksl } from './lens-shader';
-import type { CameraLensId, InstantStickerId, LensParams } from './lens-types';
+import type {
+  CameraLensId,
+  InstantStickerId,
+  InstantStickerOption,
+  LensParams,
+} from './lens-types';
 
 const is_android = Platform.OS === 'android';
 
@@ -79,6 +84,7 @@ interface LiveLensCameraProps {
   lens_params: LensParams;
   trip_name?: string;
   instant_sticker?: InstantStickerId;
+  custom_stickers?: readonly InstantStickerOption[];
   top_inset?: number;
   comparing?: boolean;
   mode: 'picture' | 'video';
@@ -114,6 +120,7 @@ export const LiveLensCamera = forwardRef<LiveLensCameraHandle, LiveLensCameraPro
       lens_params,
       trip_name,
       instant_sticker = 'none',
+      custom_stickers = [],
       top_inset = 44,
       comparing = false,
       mode,
@@ -293,7 +300,10 @@ export const LiveLensCamera = forwardRef<LiveLensCameraHandle, LiveLensCameraPro
 
     const stamp_text = useMemo(() => formatQuartzDateStamp(), []);
     const ccd_stamp_text = useMemo(() => formatCcdDateStamp(), []);
-    const selected_sticker = useMemo(() => getInstantSticker(instant_sticker), [instant_sticker]);
+    const selected_sticker = useMemo(
+      () => resolveInstantSticker(instant_sticker, custom_stickers),
+      [instant_sticker, custom_stickers],
+    );
     const show_overlays = mode === 'picture' && !comparing;
 
     useEffect(() => {

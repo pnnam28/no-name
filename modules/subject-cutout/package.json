@@ -1,0 +1,7 @@
+{
+  "name": "subject-cutout",
+  "version": "1.0.0",
+  "description": "On-device foreground subject cutout using iOS Vision and Android ML Kit.",
+  "main": "index.ts",
+  "private": true
+}

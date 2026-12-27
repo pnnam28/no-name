@@ -5,7 +5,13 @@ export {
   default_instant_sticker_id,
   getInstantSticker,
   instant_sticker_options,
+  resolveInstantSticker,
 } from './instant-stickers';
+export {
+  clampStickerCenterPx,
+  isValidStickerPlacement,
+  normalizeStickerPlacement,
+} from './sticker-placement';
 export {
   deleteTempLensFile,
   exportLensedPhoto,
@@ -24,9 +30,11 @@ export {
   formatShortPrintDate,
   getLensPreset,
   getPrimarySliderPercent,
+  hydrateLensParams,
   isCleanLens,
 } from './lens-presets';
 export type {
+  BuiltInStickerId,
   CameraLensId,
   InstantStickerId,
   InstantStickerOption,
@@ -36,4 +44,5 @@ export type {
   LensPreset,
   LensPrimaryControl,
   LensPrimaryParamKey,
+  StickerPlacement,
 } from './lens-types';

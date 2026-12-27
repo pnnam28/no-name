@@ -14,6 +14,10 @@ import {
 } from '@shopify/react-native-skia';
 import { getInstantSticker } from './instant-stickers';
 import {
+  clampStickerCenterPx,
+  isValidStickerPlacement,
+} from './sticker-placement';
+import {
   buildLensUniformArray,
   formatCcdDateStamp,
   formatQuartzDateStamp,
@@ -247,21 +251,37 @@ export async function exportLensedPhoto(input: LensExportInput): Promise<LensExp
       );
     }
 
-    const sticker = getInstantSticker(input.instant_sticker);
-    if (sticker.source) {
+    const sticker_source =
+      input.instant_sticker_source ?? getInstantSticker(input.instant_sticker).source;
+    if (sticker_source) {
       try {
-        const resolved = RNImage.resolveAssetSource(sticker.source);
-        if (resolved?.uri) {
-          const sticker_data = await Skia.Data.fromURI(resolved.uri);
+        const sticker_uri =
+          typeof sticker_source === 'number'
+            ? RNImage.resolveAssetSource(sticker_source)?.uri
+            : sticker_source.uri;
+        if (sticker_uri) {
+          const sticker_data = await Skia.Data.fromURI(sticker_uri);
           const sticker_image = Skia.Image.MakeImageFromEncoded(sticker_data);
           if (sticker_image) {
             const sticker_size = Math.round(Math.min(out_w * 0.2, bottom_pad * 1.15));
-            const center_x = out_w - side_pad - Math.round(sticker_size * 0.52);
-            const center_y = footer_top + Math.round(bottom_pad * 0.42);
+            const placement = input.instant_sticker_placement;
+            const raw_center_x = isValidStickerPlacement(placement)
+              ? placement.x * out_w
+              : out_w - side_pad - Math.round(sticker_size * 0.52);
+            const raw_center_y = isValidStickerPlacement(placement)
+              ? placement.y * out_h
+              : footer_top + Math.round(bottom_pad * 0.42);
+            const clamped_center = clampStickerCenterPx(
+              raw_center_x,
+              raw_center_y,
+              out_w,
+              out_h,
+              sticker_size,
+            );
             const sticker_paint = Skia.Paint();
             sticker_paint.setAntiAlias(true);
             canvas.save();
-            canvas.translate(center_x, center_y);
+            canvas.translate(clamped_center.x, clamped_center.y);
             canvas.rotate(-8, 0, 0);
             canvas.drawImageRect(
               sticker_image,

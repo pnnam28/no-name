@@ -55,12 +55,20 @@ export interface LensPreset {
   has_polaroid_frame?: boolean;
 }
 
-export type InstantStickerId = 'none' | 'globe_cam' | 'camera' | 'map' | 'journal';
+export type BuiltInStickerId = 'none' | 'globe_cam' | 'camera' | 'map' | 'journal';
+
+export type InstantStickerId = BuiltInStickerId | (string & {});
+
+export interface StickerPlacement {
+  x: number; // normalized center X inside the Polaroid card (0..1)
+  y: number; // normalized center Y inside the Polaroid card (0..1)
+}
 
 export interface InstantStickerOption {
   id: InstantStickerId;
   label: string;
-  source?: number;
+  source?: number | { uri: string };
+  is_custom?: boolean;
 }
 
 export interface LensExportInput {
@@ -70,6 +78,8 @@ export interface LensExportInput {
   caption?: string;
   trip_name?: string;
   instant_sticker?: InstantStickerId;
+  instant_sticker_source?: number | { uri: string };
+  instant_sticker_placement?: StickerPlacement | null;
   captured_at?: string;
 }
 

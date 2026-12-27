@@ -1,11 +1,25 @@
-import { useEffect, useRef, useState } from 'react';
-import { Alert, Image, Linking, Platform, Text, Vibration, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Image, Linking, Modal, Platform, Pressable, Text, Vibration, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { useLocalData } from '@/local/LocalDataProvider';
-import { assertStorage, chooseTripMedia, discardUncommittedPhoto, extractAssetLocation, isVideoFile, mediaUri, persistTripMedia, PhotoPermissionError, saveErrorMessage } from '@/local/media';
+import {
+    assertStorage,
+    chooseTripMedia,
+    deleteOriginalPhoto,
+    discardUncommittedPhoto,
+    extractAssetLocation,
+    isVideoFile,
+    mediaUri,
+    originalMediaUri,
+    persistOriginalPhoto,
+    persistTripMedia,
+    PhotoPermissionError,
+    saveErrorMessage,
+} from '@/local/media';
 import TripVideo from '@/local/TripVideo';
 import { useProfile } from '@/profile/ProfileProvider';
 import { getPowerSyncTrip } from '@/powersync/trips';
@@ -23,9 +37,34 @@ import {
     getLocalTripContentFileUri,
     isTripContentFileAvailableRemotely,
 } from '@/powersync/trip-content-download';
+import { useThemeTokens } from '@/hooks/use-theme';
+import {
+    LensDial,
+    LensPreview,
+    applyPrimarySliderPercent,
+    clean_lens_params,
+    cloneLensParams,
+    default_instant_sticker_id,
+    default_lens_id,
+    deleteTempLensFile,
+    exportLensedPhoto,
+    getLensPreset,
+    hydrateLensParams,
+    isCleanLens,
+    isValidStickerPlacement,
+    normalizePhotoForLens,
+    resolveInstantSticker,
+    type CameraLensId,
+    type InstantStickerId,
+    type InstantStickerOption,
+    type LensParams,
+    type StickerPlacement,
+} from '@/lenses';
+import { StickerMakerModal, useCustomStickers } from '@/stickers';
 import { Button, Feedback, Field, Page, useUiStyles } from '@/features/ui';
 import { TripDateTimeField } from './TripDateTimeField';
 export default function MemoryEditorScreen() {
+    const tokens = useThemeTokens();
     const { styles: ui } = useUiStyles();
     const { trip_id, memory_id, capture } = useLocalSearchParams<{
         trip_id: string;
@@ -57,8 +96,110 @@ export default function MemoryEditorScreen() {
     const [card_created_at, setCardCreatedAt] = useState<string | undefined>(undefined);
     const [message, setMessage] = useState('');
     const [settings, setSettings] = useState(false);
+    const [viewer_open, setViewerOpen] = useState(false);
+
+    // Non-destructive lens & sticker editing state.
+    const [saved_original_file_name, setSavedOriginalFileName] = useState<string | null>(null);
+    const [original_uri, setOriginalUri] = useState<string | null>(null);
+    const [saved_lens_id, setSavedLensId] = useState<CameraLensId | null>(null);
+    const [lens_id, setLensId] = useState<CameraLensId>(default_lens_id);
+    const [lens_params, setLensParams] = useState<LensParams>(() => cloneLensParams(clean_lens_params));
+    const [instant_sticker, setInstantSticker] = useState<InstantStickerId>(default_instant_sticker_id);
+    const [sticker_placement, setStickerPlacement] = useState<StickerPlacement | null>(null);
+    const [editing_lens, setEditingLens] = useState(false);
+    const [lens_dirty, setLensDirty] = useState(false);
+    const [comparing, setComparing] = useState(false);
+    const [sticker_maker_open, setStickerMakerOpen] = useState(false);
+
+    const {
+        stickers: custom_sticker_records,
+        createSticker: createCustomSticker,
+        deleteSticker: deleteCustomSticker,
+    } = useCustomStickers();
+    const custom_sticker_options = useMemo<InstantStickerOption[]>(
+        () =>
+            custom_sticker_records.map((item) => ({
+                id: item.id,
+                label: item.label,
+                source: { uri: item.uri },
+                is_custom: true,
+            })),
+        [custom_sticker_records],
+    );
+
     const lock = useRef(false);
     const mounted = useRef(true);
+
+    const resetLensState = useCallback(() => {
+        setSavedOriginalFileName(null);
+        setOriginalUri(null);
+        setSavedLensId(null);
+        setLensId(default_lens_id);
+        setLensParams(cloneLensParams(clean_lens_params));
+        setInstantSticker(default_instant_sticker_id);
+        setStickerPlacement(null);
+        setEditingLens(false);
+        setLensDirty(false);
+        setComparing(false);
+    }, []);
+
+    const handleSelectLens = useCallback((next_id: CameraLensId) => {
+        const preset = getLensPreset(next_id);
+        setLensId(preset.id);
+        setLensParams(cloneLensParams(preset.params));
+        setLensDirty(true);
+        setMessage('');
+    }, []);
+
+    const handleChangeLensPrimary = useCallback(
+        (percent: number) => {
+            const preset = getLensPreset(lens_id);
+            setLensParams((current) => applyPrimarySliderPercent(preset, current, percent));
+            setLensDirty(true);
+        },
+        [lens_id],
+    );
+
+    const handleSelectSticker = useCallback((next_sticker_id: InstantStickerId) => {
+        setInstantSticker(next_sticker_id);
+        if (next_sticker_id === 'none') {
+            setStickerPlacement(null);
+        }
+        setLensDirty(true);
+    }, []);
+
+    const handleStickerPlacementChange = useCallback((next_placement: StickerPlacement) => {
+        setStickerPlacement(next_placement);
+        setLensDirty(true);
+    }, []);
+
+    const handleDeleteCustomSticker = useCallback(
+        (sticker_id: string) => {
+            void deleteCustomSticker(sticker_id).catch((err: unknown) => {
+                setMessage(saveErrorMessage(err));
+            });
+            setInstantSticker((current) => {
+                if (current === sticker_id) {
+                    setStickerPlacement(null);
+                    setLensDirty(true);
+                    return default_instant_sticker_id;
+                }
+                return current;
+            });
+        },
+        [deleteCustomSticker],
+    );
+
+    const handleUnedit = useCallback(() => {
+        setLensId(default_lens_id);
+        setLensParams(cloneLensParams(clean_lens_params));
+        setInstantSticker(default_instant_sticker_id);
+        setStickerPlacement(null);
+        setLensDirty(true);
+        setEditingLens(false);
+        setComparing(false);
+        setMessage('');
+    }, []);
     useEffect(() => {
         let active = true;
         mounted.current = true;
@@ -103,6 +244,33 @@ export default function MemoryEditorScreen() {
                                 : null;
                         setCardPoint(loaded_point);
                         setPoint(loaded_point);
+
+                        const raw_original = card.meta_data.original_local_file_name ?? null;
+                        const resolved_original_uri = originalMediaUri(repo.scope, raw_original);
+                        const loaded_lens_raw = card.meta_data.lens_id ?? null;
+                        const loaded_preset = getLensPreset(loaded_lens_raw);
+                        const has_saved_lens = Boolean(loaded_lens_raw && loaded_preset.id !== 'clean');
+
+                        setSavedOriginalFileName(resolved_original_uri ? raw_original : null);
+                        setOriginalUri(resolved_original_uri);
+                        setSavedLensId(has_saved_lens ? loaded_preset.id : null);
+                        setLensId(has_saved_lens ? loaded_preset.id : default_lens_id);
+                        setLensParams(
+                            has_saved_lens
+                                ? hydrateLensParams(loaded_preset.id, card.meta_data.lens_params)
+                                : cloneLensParams(clean_lens_params),
+                        );
+                        setInstantSticker(
+                            has_saved_lens && typeof card.meta_data.instant_sticker === 'string'
+                                ? card.meta_data.instant_sticker
+                                : default_instant_sticker_id,
+                        );
+                        setStickerPlacement(
+                            has_saved_lens && isValidStickerPlacement(card.meta_data.instant_sticker_placement)
+                                ? card.meta_data.instant_sticker_placement
+                                : null,
+                        );
+                        setLensDirty(false);
                     }
                 }
                 const draft = await repo.getPickerDraft();
@@ -119,6 +287,7 @@ export default function MemoryEditorScreen() {
                         setCaption(draft.caption);
                         setPoint(null);
                         setCapturedAt(draft.source === 'camera' ? new Date().toISOString() : null);
+                        resetLensState();
                         setMessage('Your media selection was recovered. Review it before saving.');
                     }
                 }
@@ -134,7 +303,7 @@ export default function MemoryEditorScreen() {
         }
         void load();
         return () => { active = false; mounted.current = false; };
-    }, [repo, owner_id, trip_id, memory_id]);
+    }, [repo, owner_id, trip_id, memory_id, resetLensState]);
     async function selectMedia(next_source: 'library' | 'camera', media_type: 'images' | 'videos') {
         if (lock.current)
             return;
@@ -154,6 +323,7 @@ export default function MemoryEditorScreen() {
                 setIsVideo(media_type === 'videos' || asset.type === 'video');
                 setCapturedAt(current => card_captured_at ?? current ?? (next_source === 'camera' ? new Date().toISOString() : null));
                 setPoint(current => card_point ?? extractAssetLocation(asset) ?? current);
+                resetLensState();
             }
             else
                 await repo.clearPickerDraft();
@@ -219,9 +389,95 @@ export default function MemoryEditorScreen() {
         setBusy(true);
         setMessage('');
         let added_file: string | null = null;
+        let added_original_file: string | null = null;
+        let normalized_temp_uri: string | null = null;
+        let exported_temp_uri: string | null = null;
+        let old_original_to_delete: string | null = null;
         try {
             assertStorage();
             let file_name = existing_file;
+            const current_is_clean = isCleanLens(lens_id, lens_params);
+            let next_lens_id: CameraLensId | null = saved_lens_id;
+            let next_lens_params: Record<string, number> | null = saved_lens_id ? { ...lens_params } : null;
+            let next_instant_sticker: string | null =
+                saved_lens_id === 'instant' && instant_sticker !== 'none' ? instant_sticker : null;
+            let next_instant_sticker_placement: StickerPlacement | null =
+                saved_lens_id === 'instant' && instant_sticker !== 'none' && isValidStickerPlacement(sticker_placement)
+                    ? sticker_placement
+                    : null;
+            let next_original_file_name: string | null = saved_original_file_name;
+
+            if (!is_video && (lens_dirty || (!file_name && !current_is_clean))) {
+                const raw_edit_source = original_uri ?? uri;
+                if (current_is_clean) {
+                    if (original_uri) {
+                        const reverted = await persistTripMedia(repo.scope, original_uri, false);
+                        added_file = reverted.file_name;
+                        file_name = reverted.file_name;
+                        old_original_to_delete = saved_original_file_name;
+                    }
+                    next_lens_id = null;
+                    next_lens_params = null;
+                    next_instant_sticker = null;
+                    next_instant_sticker_placement = null;
+                    next_original_file_name = null;
+                } else {
+                    let source_for_lens = raw_edit_source;
+                    if (!/^file:\/\//i.test(source_for_lens)) {
+                        const normalized = await normalizePhotoForLens(source_for_lens);
+                        normalized_temp_uri = normalized.uri;
+                        source_for_lens = normalized.uri;
+                    }
+
+                    if (!saved_original_file_name) {
+                        try {
+                            const orig_copy = await persistOriginalPhoto(repo.scope, source_for_lens);
+                            added_original_file = orig_copy.file_name;
+                            next_original_file_name = orig_copy.file_name;
+                        } catch (orig_err) {
+                            console.warn('Could not save original copy for re-editing:', orig_err);
+                        }
+                    }
+
+                    const resolved_sticker =
+                        lens_id === 'instant'
+                            ? resolveInstantSticker(instant_sticker, custom_sticker_options)
+                            : null;
+                    const exported = await exportLensedPhoto({
+                        source_uri: source_for_lens,
+                        lens_id,
+                        params: lens_params,
+                        caption: caption.trim() || undefined,
+                        trip_name: trip_name || undefined,
+                        instant_sticker: lens_id === 'instant' ? instant_sticker : undefined,
+                        instant_sticker_source: resolved_sticker?.source,
+                        instant_sticker_placement:
+                            lens_id === 'instant' && instant_sticker !== 'none'
+                                ? sticker_placement
+                                : undefined,
+                        captured_at: card_captured_at ?? captured_at ?? undefined,
+                    });
+                    if (exported.is_temp) {
+                        exported_temp_uri = exported.uri;
+                    }
+                    const persisted = await persistTripMedia(repo.scope, exported.uri, false);
+                    added_file = persisted.file_name;
+                    file_name = persisted.file_name;
+                    next_lens_id = exported.lens_id;
+                    next_lens_params = { ...lens_params };
+                    next_instant_sticker =
+                        exported.lens_id === 'instant' && instant_sticker !== 'none'
+                            ? instant_sticker
+                            : null;
+                    next_instant_sticker_placement =
+                        exported.lens_id === 'instant' &&
+                        instant_sticker !== 'none' &&
+                        isValidStickerPlacement(sticker_placement)
+                            ? sticker_placement
+                            : null;
+                }
+            }
+
             if (!file_name) {
                 const saved = await persistTripMedia(repo.scope, uri, is_video);
                 added_file = saved.file_name;
@@ -235,6 +491,11 @@ export default function MemoryEditorScreen() {
                 ...(card_created_at ? { created_at: card_created_at } : {}),
                 latitude: point?.latitude ?? null,
                 longitude: point?.longitude ?? null,
+                lens_id: next_lens_id,
+                lens_params: next_lens_params,
+                instant_sticker: next_instant_sticker,
+                instant_sticker_placement: next_instant_sticker_placement,
+                original_local_file_name: next_original_file_name,
             };
             const mime_type = is_video || isVideoFile(file_name) ? 'video/mp4' as const : 'image/jpeg' as const;
             const file_type = mime_type === 'video/mp4' ? 'video' : 'image';
@@ -300,7 +561,11 @@ export default function MemoryEditorScreen() {
                 });
             }
             await repo.clearPickerDraft().catch(() => {});
+            if (old_original_to_delete) {
+                deleteOriginalPhoto(repo.scope, old_original_to_delete);
+            }
             added_file = null;
+            added_original_file = null;
             if (mounted.current) {
                 if (Platform.OS === 'android') Vibration.vibrate(8);
                 router.back();
@@ -309,10 +574,14 @@ export default function MemoryEditorScreen() {
         catch (failure) {
             if (added_file)
                 discardUncommittedPhoto(repo.scope, added_file);
+            if (added_original_file)
+                deleteOriginalPhoto(repo.scope, added_original_file);
             if (mounted.current)
                 setMessage(saveErrorMessage(failure));
         }
         finally {
+            deleteTempLensFile(normalized_temp_uri);
+            deleteTempLensFile(exported_temp_uri);
             lock.current = false;
             if (mounted.current)
                 setBusy(false);
@@ -325,6 +594,9 @@ export default function MemoryEditorScreen() {
         setMessage('');
         try {
             await deleteTripContentCard(memory_id);
+            if (saved_original_file_name) {
+                deleteOriginalPhoto(repo.scope, saved_original_file_name);
+            }
             await repo.clearPickerDraft().catch(() => {});
             if (mounted.current)
                 router.back();
@@ -339,12 +611,110 @@ export default function MemoryEditorScreen() {
                 setBusy(false);
         }
     }
+    const active_lens_preset = useMemo(() => getLensPreset(lens_id), [lens_id]);
+    const edit_source_uri = original_uri ?? uri;
+    const is_currently_clean = isCleanLens(lens_id, lens_params);
+    const has_any_edit = Boolean(saved_lens_id || !is_currently_clean);
+    const show_interactive_lens = Boolean(uri && !is_video && (editing_lens || (lens_dirty && !is_currently_clean)));
+    const viewer_uri = lens_dirty && is_currently_clean && original_uri ? original_uri : uri;
+    const display_uri = lens_dirty && is_currently_clean && original_uri ? original_uri : uri;
+
     return <Page title={memory_id ? 'Edit memory' : 'New memory'} back footer={<Button title={memory_id ? 'Save changes' : 'Save to trip'} busyTitle="Saving…" busy={busy} disabled={loading || !uri} onPress={() => { void save(); }}/>}><Feedback text={message}/>
     <View style={ui.card}><Text style={ui.small}>Save to</Text><Text style={ui.title}>{trip_name || 'This trip'}</Text></View>
     <View style={ui.row}><View style={{ flex: 1 }}><Button title="Photo library" secondary={source_menu !== 'library'} disabled={busy || loading} onPress={() => setSourceMenu(source_menu === 'library' ? null : 'library')}/></View><View style={{ flex: 1 }}><Button title="Camera" secondary={source_menu !== 'camera'} disabled={busy || loading} onPress={() => setSourceMenu(source_menu === 'camera' ? null : 'camera')}/></View></View>
     {source_menu === 'library' && (<View style={ui.row}><View style={{ flex: 1 }}><Button title="Photo library" secondary disabled={busy || loading} onPress={() => { void selectMedia('library', 'images'); }}/></View><View style={{ flex: 1 }}><Button title="Video library" secondary disabled={busy || loading} onPress={() => { void selectMedia('library', 'videos'); }}/></View></View>)}
     {source_menu === 'camera' && (<View style={ui.row}><View style={{ flex: 1 }}><Button title="Take photo" secondary disabled={busy || loading} onPress={() => router.push({ pathname: '/(main)/camera', params: { trip_id, mode: 'picture' } })}/></View><View style={{ flex: 1 }}><Button title="Record video · 15s" secondary disabled={busy || loading} onPress={() => router.push({ pathname: '/(main)/camera', params: { trip_id, mode: 'video' } })}/></View></View>)}
-    {uri ? is_video ? <TripVideo uri={uri} style={{ width: '100%', height: 250, borderRadius: 18 }}/> : <Image accessibilityLabel="Selected photo preview" source={{ uri }} style={{ width: '100%', height: 250, borderRadius: 18 }} resizeMode="cover"/> : <View style={[ui.card, { minHeight: 150, justifyContent: 'center' }]}><Text style={[ui.copy, { textAlign: 'center' }]}>Choose a photo or video, or take a new one. Videos must be 15 seconds or shorter.</Text></View>}
+    {uri ? is_video ? <TripVideo uri={uri} style={{ width: '100%', height: 250, borderRadius: 18 }}/> : (
+      <View style={{ gap: 10 }}>
+        {show_interactive_lens && edit_source_uri ? (
+          <View style={{ height: editing_lens ? 360 : 280, borderRadius: 24, overflow: 'hidden' }}>
+            <LensPreview
+              uri={edit_source_uri}
+              lens_id={lens_id}
+              params={lens_params}
+              captured_at={card_captured_at ?? captured_at ?? undefined}
+              caption={caption}
+              trip_name={trip_name || undefined}
+              instant_sticker={instant_sticker}
+              custom_stickers={custom_sticker_options}
+              sticker_placement={sticker_placement}
+              onStickerPlacementChange={handleStickerPlacementChange}
+              comparing={comparing}
+              disabled={busy}
+              onComparingChange={setComparing}
+            />
+          </View>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="View full photo"
+            onPress={() => setViewerOpen(true)}
+          >
+            <Image
+              accessibilityLabel="Selected photo preview"
+              source={{ uri: display_uri ?? uri }}
+              style={{ width: '100%', height: 250, borderRadius: 18 }}
+              resizeMode="cover"
+            />
+          </Pressable>
+        )}
+
+        <View style={ui.row}>
+          <View style={{ flex: 1 }}>
+            <Button
+              title={
+                editing_lens
+                  ? 'Done editing'
+                  : is_currently_clean
+                    ? '◎ Edit lens'
+                    : `◎ ${active_lens_preset.label}`
+              }
+              secondary={!editing_lens}
+              disabled={busy || loading}
+              onPress={() => setEditingLens((open) => !open)}
+            />
+          </View>
+          {has_any_edit && (!is_currently_clean || Boolean(original_uri)) && (
+            <View style={{ flex: 1 }}>
+              <Button
+                title="Unedit"
+                secondary
+                disabled={busy || loading || (is_currently_clean && !saved_lens_id)}
+                onPress={handleUnedit}
+              />
+            </View>
+          )}
+        </View>
+
+        {editing_lens && (
+          <>
+            {saved_lens_id && !original_uri && (
+              <Text style={ui.small}>
+                Original copy isn&apos;t on this phone — new edits apply on top of the current photo.
+              </Text>
+            )}
+            <LensDial
+              selected_id={lens_id}
+              params={lens_params}
+              instant_sticker={instant_sticker}
+              custom_stickers={custom_sticker_options}
+              disabled={busy}
+              onSelectLens={handleSelectLens}
+              onChangePrimaryPercent={handleChangeLensPrimary}
+              onSelectSticker={handleSelectSticker}
+              onPressAddSticker={() => setStickerMakerOpen(true)}
+              onDeleteCustomSticker={handleDeleteCustomSticker}
+            />
+            <Button
+              title="View full photo"
+              secondary
+              disabled={busy}
+              onPress={() => setViewerOpen(true)}
+            />
+          </>
+        )}
+      </View>
+    ) : <View style={[ui.card, { minHeight: 150, justifyContent: 'center' }]}><Text style={[ui.copy, { textAlign: 'center' }]}>Choose a photo or video, or take a new one. Videos must be 15 seconds or shorter.</Text></View>}
     <Field label="Add a note" placeholder="A good little detour…" value={caption} onChangeText={setCaption} multiline editable={!busy}/>
     <TripDateTimeField
       label="Memory date & time"
@@ -368,5 +738,38 @@ export default function MemoryEditorScreen() {
 
     {memory_id && <Button title="Delete memory" destructive disabled={busy || loading} onPress={() => Alert.alert('Delete this memory?', 'It will be removed from this trip.', [{ text: 'Keep', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => { void removeMemory(); } }])}/>}
     <Text style={ui.small}>Saved to your phone first. Upload continues in the background. If storage is full, saving is canceled.</Text>
+    <Modal visible={viewer_open && Boolean(viewer_uri) && !is_video} animationType="fade" onRequestClose={() => setViewerOpen(false)}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: '#161816' }}>
+        <View style={{ alignItems: 'flex-end', padding: 12 }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close full photo"
+            onPress={() => setViewerOpen(false)}
+            style={[ui.icon, { backgroundColor: tokens.colors.surface, borderRadius: 24 }]}
+          >
+            <Text style={ui.label}>✕</Text>
+          </Pressable>
+        </View>
+        {!!viewer_uri && !is_video && (
+          <Pressable style={{ flex: 1 }} onPress={() => setViewerOpen(false)}>
+            <Image
+              accessibilityLabel="Full memory photo"
+              source={{ uri: viewer_uri }}
+              resizeMode="contain"
+              style={{ width: '100%', height: '100%' }}
+            />
+          </Pressable>
+        )}
+      </SafeAreaView>
+    </Modal>
+    <StickerMakerModal
+      visible={sticker_maker_open}
+      default_label={trip_name || undefined}
+      onClose={() => setStickerMakerOpen(false)}
+      onCreateSticker={createCustomSticker}
+      onCreated={(created) => {
+        handleSelectSticker(created.id);
+      }}
+    />
   </Page>;
 }

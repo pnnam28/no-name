@@ -21,11 +21,63 @@ export function saveErrorMessage(error: unknown): string {
     return error instanceof Error ? error.message : 'Unable to save. Nothing saved. Please try again.';
 }
 export function mediaDirectory(scope: string) { return new Directory(Paths.document, 'trip-media', encodeURIComponent(scope)); }
+export function originalsDirectory(scope: string) { return new Directory(Paths.document, 'trip-originals', encodeURIComponent(scope)); }
 export function mediaUri(scope: string, file_name: string) {
   if (!/^[a-f0-9-]+\.(jpg|mp4|mov|m4v)$/i.test(file_name))
     throw new Error('Invalid photo path.');
   const file = new File(mediaDirectory(scope), file_name);
   return file.exists ? file.uri : null;
+}
+export function originalMediaUri(scope: string, file_name: string | null | undefined) {
+  if (!file_name || !/^[a-f0-9-]+\.jpg$/i.test(file_name))
+    return null;
+  try {
+    const file = new File(originalsDirectory(scope), file_name);
+    return file.exists ? file.uri : null;
+  } catch {
+    return null;
+  }
+}
+export async function persistOriginalPhoto(scope: string, asset_uri: string) {
+  assertStorage(new File(asset_uri).size ?? 0);
+  const dir = originalsDirectory(scope);
+  dir.create({ intermediates: true, idempotent: true });
+  const name = `${Crypto.randomUUID()}.jpg`;
+  const target = new File(dir, name);
+  let generated: File | null = null;
+  try {
+    if (/\.jpe?g(?:[?#].*)?$/i.test(asset_uri)) {
+      await new File(asset_uri).copy(target);
+    } else {
+      const rendered = await ImageManipulator.manipulate(asset_uri).renderAsync();
+      const jpeg = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.92 });
+      generated = new File(jpeg.uri);
+      assertStorage(generated.size);
+      await generated.copy(target);
+    }
+    if (!target.exists || target.size <= 0)
+      throw new Error('Could not save original photo copy.');
+    return { file_name: name, uri: target.uri };
+  } catch (error) {
+    if (target.exists)
+      target.delete();
+    throw error;
+  } finally {
+    if (generated?.exists) {
+      try { generated.delete(); } catch { /* Best-effort temp cleanup. */ }
+    }
+  }
+}
+export function deleteOriginalPhoto(scope: string, file_name: string | null | undefined) {
+  if (!file_name || !/^[a-f0-9-]+\.jpg$/i.test(file_name))
+    return;
+  try {
+    const file = new File(originalsDirectory(scope), file_name);
+    if (file.exists)
+      file.delete();
+  } catch {
+    // Best-effort cleanup.
+  }
 }
 export interface MediaLocationPoint {
     latitude: number;

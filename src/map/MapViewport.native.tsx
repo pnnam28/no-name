@@ -1,16 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Linking, StyleSheet, Text, View } from 'react-native';
 import * as Location from 'expo-location';
 import Mapbox, { Camera, CircleLayer, Images, LineLayer, LocationPuck, MapView, MarkerView, RasterDemSource, ShapeSource, SymbolLayer, Terrain, UserTrackingMode } from '@rnmapbox/maps';
 import { map_style_url, mapbox_public_token, terrain_source_url } from './map.config';
 import { cinematicCamera, demo_cards_geojson, demo_route_geojson, routePosition } from './demo-route';
 import { buildRouteTimeline, computeCameraPose, interpolateRoute, type FocusTarget } from './camera-engine';
-import { MemoryThumbnail } from './MemoryThumbnail';
+import { MemoryPin } from './MemoryPin';
 import { MemoryBatchModal } from './MemoryBatchModal';
 import {
   clusterMemoriesByRange,
   clusterRadiusMetersForZoom,
-  formatBatchCount,
 } from './memory-clustering';
 import { default_route_line_style, sliceLineByProgress } from './route-line-style';
 import type { MapMemoryPoint, MapViewportProps } from './map.types';
@@ -319,28 +318,24 @@ export default function MapViewport({ onError, onReady, three_d_enabled = false,
     ))}
     {(!demo_active || replay_real_trip) && grouped_memories.map(group => {
       const is_batch = group.items.length > 1;
-      const marker_size =
-        demo_active && cinematic
-          ? active_card_id && group.items.some(item => item.id === active_card_id)
-            ? 84
-            : 64
-          : 46;
-      const marker_radius = demo_active && cinematic ? 14 : 11;
+      const is_active = Boolean(
+        demo_active && cinematic && active_card_id && group.items.some(item => item.id === active_card_id),
+      );
+      const marker_size = demo_active && cinematic ? (is_active ? 82 : 62) : 48;
       return (
         <MarkerView
           key={group.key}
           coordinate={[group.longitude, group.latitude]}
+          anchor={{ x: 0.5, y: 1 }}
           allowOverlap={true}
           allowOverlapWithPuck={true}
           allowZElevate={true}
         >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={
-              is_batch
-                ? `${group.items.length} memories in this area. Tap to view all.`
-                : group.primary.note?.trim() || 'Open trip memory'
-            }
+          <MemoryPin
+            items={group.items}
+            primary={group.primary}
+            size={marker_size}
+            is_active={is_active}
             onPress={() => {
               if (is_batch) {
                 setBatchItems(group.items);
@@ -348,38 +343,7 @@ export default function MapViewport({ onError, onReady, three_d_enabled = false,
                 onMemoryPress?.(group.primary.id);
               }
             }}
-            style={styles.memory_marker_wrap}
-          >
-            {is_batch && (
-              <View
-                pointerEvents="none"
-                style={[
-                  styles.batch_stack_back,
-                  {
-                    width: marker_size + 4,
-                    height: marker_size + 4,
-                    borderRadius: marker_radius + 3,
-                  },
-                ]}
-              />
-            )}
-            <View style={styles.memory_marker}>
-              <MemoryThumbnail
-                uri={group.primary.uri}
-                is_video={group.primary.is_video}
-                cache_key={group.primary.cache_key}
-                size={marker_size}
-                border_radius={marker_radius}
-              />
-            </View>
-            {is_batch && (
-              <View style={styles.count_badge}>
-                <Text style={styles.count_badge_text}>
-                  {formatBatchCount(group.items.length)}
-                </Text>
-              </View>
-            )}
-          </Pressable>
+          />
         </MarkerView>
       );
     })}
@@ -427,51 +391,6 @@ export default function MapViewport({ onError, onReady, three_d_enabled = false,
 }
 
 const styles = StyleSheet.create({
-  memory_marker_wrap: {
-    paddingTop: 7,
-    paddingRight: 7,
-    paddingLeft: 4,
-    paddingBottom: 4,
-  },
-  batch_stack_back: {
-    position: 'absolute',
-    top: 3,
-    left: 0,
-    backgroundColor: '#F1E8DA',
-    borderWidth: 2,
-    borderColor: '#FFFDF9',
-    transform: [{ rotate: '-6deg' }],
-    elevation: 2,
-  },
-  memory_marker: {
-    borderRadius: 14,
-    borderWidth: 2.5,
-    borderColor: '#fffdf9',
-    backgroundColor: '#F1E8DA',
-    overflow: 'hidden',
-    elevation: 4,
-  },
-  count_badge: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    minWidth: 22,
-    height: 22,
-    paddingHorizontal: 5,
-    borderRadius: 11,
-    backgroundColor: '#D46D44',
-    borderWidth: 2,
-    borderColor: '#fffdf9',
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 6,
-  },
-  count_badge_text: {
-    fontFamily: 'Nunito',
-    fontSize: 11,
-    fontWeight: '900',
-    color: '#fffdf9',
-  },
   leg_icon_badge: {
     width: 26,
     height: 26,

@@ -1,6 +1,7 @@
 import { MotionPressable as Pressable } from '@/features/MotionPressable';
 import { useMemo, useState } from 'react';
 import {
+  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -17,26 +18,37 @@ import {
   getLensPreset,
   getPrimarySliderPercent,
 } from './lens-presets';
-import type { CameraLensId, InstantStickerId, LensParams } from './lens-types';
+import type {
+  CameraLensId,
+  InstantStickerId,
+  InstantStickerOption,
+  LensParams,
+} from './lens-types';
 
 interface LensDialProps {
   selected_id: CameraLensId;
   params: LensParams;
   instant_sticker?: InstantStickerId;
+  custom_stickers?: readonly InstantStickerOption[];
   disabled?: boolean;
   onSelectLens: (lens_id: CameraLensId) => void;
   onChangePrimaryPercent: (percent: number) => void;
   onSelectSticker?: (sticker_id: InstantStickerId) => void;
+  onPressAddSticker?: () => void;
+  onDeleteCustomSticker?: (sticker_id: string) => void;
 }
 
 export function LensDial({
   selected_id,
   params,
   instant_sticker = 'none',
+  custom_stickers = [],
   disabled = false,
   onSelectLens,
   onChangePrimaryPercent,
   onSelectSticker,
+  onPressAddSticker,
+  onDeleteCustomSticker,
 }: LensDialProps) {
   const tokens = useThemeTokens();
   const styles = useMemo(() => createStyles(tokens), [tokens]);
@@ -161,7 +173,12 @@ export function LensDial({
 
       {selected_id === 'instant' && onSelectSticker && (
         <View style={styles.sticker_section}>
-          <Text style={styles.sticker_heading}>Sticker</Text>
+          <View style={styles.sticker_header}>
+            <Text style={styles.sticker_heading}>Sticker</Text>
+            {custom_stickers.length > 0 && onDeleteCustomSticker && (
+              <Text style={styles.sticker_hint}>Hold custom to delete</Text>
+            )}
+          </View>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -196,6 +213,66 @@ export function LensDial({
                 </Pressable>
               );
             })}
+
+            {custom_stickers.map((sticker) => {
+              const selected = sticker.id === instant_sticker;
+              return (
+                <Pressable
+                  key={sticker.id}
+                  disabled={disabled}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected, disabled }}
+                  accessibilityLabel={`${sticker.label} custom sticker`}
+                  onPress={() => onSelectSticker(sticker.id)}
+                  onLongPress={
+                    onDeleteCustomSticker
+                      ? () => {
+                          Alert.alert(
+                            'Delete sticker?',
+                            `Remove "${sticker.label}" from your sticker tray?`,
+                            [
+                              { text: 'Cancel', style: 'cancel' },
+                              {
+                                text: 'Delete',
+                                style: 'destructive',
+                                onPress: () => onDeleteCustomSticker(sticker.id),
+                              },
+                            ],
+                          );
+                        }
+                      : undefined
+                  }
+                  style={[styles.sticker_pill, selected && styles.sticker_pill_active]}
+                >
+                  {sticker.source && (
+                    <Image
+                      source={sticker.source}
+                      contentFit="contain"
+                      style={styles.sticker_thumb}
+                    />
+                  )}
+                  <Text
+                    numberOfLines={1}
+                    style={[styles.sticker_label, selected && styles.sticker_label_active]}
+                  >
+                    {sticker.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+
+            {onPressAddSticker && (
+              <Pressable
+                disabled={disabled}
+                accessibilityRole="button"
+                accessibilityLabel="Make custom sticker from photo"
+                onPress={onPressAddSticker}
+                style={styles.sticker_add_pill}
+              >
+                <Text style={styles.sticker_add_plus}>＋</Text>
+                <Text style={styles.sticker_add_label}>Make</Text>
+              </Pressable>
+            )}
           </ScrollView>
         </View>
       )}
@@ -324,10 +401,20 @@ function createStyles(tokens: ThemeTokens) {
       paddingTop: 8,
       gap: 6,
     },
+    sticker_header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
     sticker_heading: {
       fontFamily: 'Nunito',
       fontSize: 12,
       fontWeight: '800',
+      color: c.text_muted,
+    },
+    sticker_hint: {
+      fontSize: 11,
+      fontWeight: '500',
       color: c.text_muted,
     },
     sticker_row: {
@@ -372,6 +459,30 @@ function createStyles(tokens: ThemeTokens) {
     sticker_label_active: {
       color: c.accent,
       fontWeight: '800',
+    },
+    sticker_add_pill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      minHeight: 38,
+      paddingHorizontal: 12,
+      paddingVertical: 5,
+      borderRadius: tokens.radius.full,
+      backgroundColor: c.accent_soft,
+      borderWidth: 1.5,
+      borderStyle: 'dashed',
+      borderColor: c.accent,
+    },
+    sticker_add_plus: {
+      fontSize: 15,
+      fontWeight: '800',
+      color: c.accent,
+    },
+    sticker_add_label: {
+      fontFamily: 'Nunito',
+      fontSize: 12,
+      fontWeight: '800',
+      color: c.accent,
     },
   });
 }

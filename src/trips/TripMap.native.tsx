@@ -1,13 +1,12 @@
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Camera, MapView, MarkerView } from '@rnmapbox/maps';
 import { map_style_url, mapbox_public_token } from '@/map/map.config';
-import { MemoryThumbnail } from '@/map/MemoryThumbnail';
+import { MemoryPin } from '@/map/MemoryPin';
 import { MemoryBatchModal } from '@/map/MemoryBatchModal';
 import {
   clusterMemoriesByRange,
   clusterRadiusMetersForZoom,
-  formatBatchCount,
 } from '@/map/memory-clustering';
 import type { MapMemoryPoint } from '@/map/map.types';
 import { TripPreview } from '@/features/ui';
@@ -80,15 +79,13 @@ export default function TripMap({
             <MarkerView
               key={batch.key}
               coordinate={[batch.longitude, batch.latitude]}
+              anchor={{ x: 0.5, y: 1 }}
               allowOverlap
             >
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={
-                  is_batch
-                    ? `${batch.items.length} memories in this area. Tap to view all.`
-                    : 'Open memory at this location'
-                }
+              <MemoryPin
+                items={batch.items}
+                primary={batch.primary}
+                size={46}
                 onPress={() => {
                   if (is_batch) {
                     setBatchItems(batch.items);
@@ -96,26 +93,7 @@ export default function TripMap({
                     onMemory(batch.primary.id);
                   }
                 }}
-                style={styles.marker_wrap}
-              >
-                {is_batch && <View pointerEvents="none" style={styles.stack_back} />}
-                <View style={styles.marker}>
-                  <MemoryThumbnail
-                    uri={batch.primary.uri}
-                    is_video={batch.primary.is_video}
-                    cache_key={batch.primary.cache_key}
-                    size={48}
-                    border_radius={12}
-                  />
-                </View>
-                {is_batch && (
-                  <View style={styles.count_badge}>
-                    <Text style={styles.count_badge_text}>
-                      {formatBatchCount(batch.items.length)}
-                    </Text>
-                  </View>
-                )}
-              </Pressable>
+              />
             </MarkerView>
           );
         })}
@@ -138,50 +116,5 @@ const styles = StyleSheet.create({
   },
   map: {
     flex: 1,
-  },
-  marker_wrap: {
-    paddingTop: 7,
-    paddingRight: 7,
-    paddingLeft: 4,
-    paddingBottom: 4,
-  },
-  stack_back: {
-    position: 'absolute',
-    top: 3,
-    left: 0,
-    width: 52,
-    height: 52,
-    borderRadius: 15,
-    backgroundColor: '#F1E8DA',
-    borderWidth: 2,
-    borderColor: '#FFFDF9',
-    transform: [{ rotate: '-6deg' }],
-  },
-  marker: {
-    borderRadius: 14,
-    borderWidth: 2.5,
-    borderColor: '#FFFDF9',
-    backgroundColor: '#F1E8DA',
-    overflow: 'hidden',
-  },
-  count_badge: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    minWidth: 22,
-    height: 22,
-    paddingHorizontal: 5,
-    borderRadius: 11,
-    backgroundColor: '#D46D44',
-    borderWidth: 2,
-    borderColor: '#FFFDF9',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  count_badge_text: {
-    fontFamily: 'Nunito',
-    fontSize: 11,
-    fontWeight: '900',
-    color: '#FFFDF9',
   },
 });

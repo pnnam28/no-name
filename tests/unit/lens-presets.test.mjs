@@ -84,3 +84,18 @@ test('LENS-06 quartz and CCD date formatters handle valid and invalid dates', as
   assert.match(m.formatQuartzDateStamp('not-a-date'), /^'\d{2} \d{2} \d{2}$/);
   assert.match(m.formatCcdDateStamp('not-a-date'), /^\d{4}\/\d{2}\/\d{2}$/);
 });
+
+test('LENS-07 hydrateLensParams restores saved values and ignores invalid fields', async () => {
+  const m = await loadLensPresets();
+  const hydrated = m.hydrateLensParams('fisheye', {
+    fisheye: 0.92,
+    ca: Number.NaN,
+    grain: 'bad',
+    vignette: 0.35,
+  });
+  const defaults = m.getLensPreset('fisheye').params;
+  assert.equal(hydrated.fisheye, 0.92);
+  assert.equal(hydrated.ca, defaults.ca);
+  assert.equal(hydrated.grain, defaults.grain);
+  assert.equal(hydrated.vignette, 0.35);
+});

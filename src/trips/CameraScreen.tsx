@@ -25,7 +25,14 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalData } from '@/local/LocalDataProvider';
-import { assertStorage, discardUncommittedPhoto, persistTripMedia, saveErrorMessage } from '@/local/media';
+import {
+  assertStorage,
+  deleteOriginalPhoto,
+  discardUncommittedPhoto,
+  persistOriginalPhoto,
+  persistTripMedia,
+  saveErrorMessage,
+} from '@/local/media';
 import TripVideo from '@/local/TripVideo';
 import { useProfile } from '@/profile/ProfileProvider';
 import { list_trips_sql, mapPowerSyncTrip, type PowerSyncTripRow } from '@/powersync/trips';
@@ -48,11 +55,15 @@ import {
   getLensPreset,
   isCleanLens,
   normalizePhotoForLens,
+  resolveInstantSticker,
   type CameraLensId,
   type InstantStickerId,
+  type InstantStickerOption,
   type LensParams,
   type LiveLensCameraHandle,
+  type StickerPlacement,
 } from '@/lenses';
+import { StickerMakerModal, useCustomStickers } from '@/stickers';
 
 const max_video_seconds = 15;
 
@@ -117,12 +128,46 @@ export default function CameraScreen() {
   const [lens_id, setLensId] = useState<CameraLensId>(default_lens_id);
   const [lens_params, setLensParams] = useState<LensParams>(() => cloneLensParams(clean_lens_params));
   const [instant_sticker, setInstantSticker] = useState<InstantStickerId>(default_instant_sticker_id);
+  const [sticker_placement, setStickerPlacement] = useState<StickerPlacement | null>(null);
+  const [sticker_maker_open, setStickerMakerOpen] = useState(false);
   const [live_lens_open, setLiveLensOpen] = useState(false);
   const [live_comparing, setLiveComparing] = useState(false);
   const [review_drawer, setReviewDrawer] = useState<ReviewDrawer>('none');
   const [comparing, setComparing] = useState(false);
   const [lens_export_failed, setLensExportFailed] = useState(false);
   const normalized_temp_ref = useRef<string | null>(null);
+
+  const {
+    stickers: custom_sticker_records,
+    createSticker: createCustomSticker,
+    deleteSticker: deleteCustomSticker,
+  } = useCustomStickers();
+  const custom_sticker_options = useMemo<InstantStickerOption[]>(
+    () =>
+      custom_sticker_records.map((item) => ({
+        id: item.id,
+        label: item.label,
+        source: { uri: item.uri },
+        is_custom: true,
+      })),
+    [custom_sticker_records],
+  );
+
+  const handleDeleteCustomSticker = useCallback(
+    (sticker_id: string) => {
+      void deleteCustomSticker(sticker_id).catch((err: unknown) => {
+        setError(saveErrorMessage(err));
+      });
+      setInstantSticker((current) => {
+        if (current === sticker_id) {
+          setStickerPlacement(null);
+          return default_instant_sticker_id;
+        }
+        return current;
+      });
+    },
+    [deleteCustomSticker],
+  );
 
   const { active_trips, reference_trip_id, selectReferenceTrip } = useCurrentTrip();
   const { data: trip_rows } = useQuery<PowerSyncTripRow>(list_trips_sql);
@@ -182,6 +227,7 @@ export default function CameraScreen() {
     setComparing(false);
     setReviewDrawer('none');
     setLensExportFailed(false);
+    setStickerPlacement(null);
   }, []);
 
   const handleSelectLens = useCallback((next_id: CameraLensId) => {
@@ -388,16 +434,22 @@ export default function CameraScreen() {
     setError('');
     setLensExportFailed(false);
     let added_file: string | null = null;
+    let added_original_file: string | null = null;
     let exported_temp_uri: string | null = null;
     const use_clean = Boolean(options?.skip_lens) || captured.is_video || isCleanLens(lens_id, lens_params);
     try {
       assertStorage();
-      let source_to_persist = captured.normalized_uri ?? captured.uri;
+      const clean_source_uri = captured.normalized_uri ?? captured.uri;
+      let source_to_persist = clean_source_uri;
       let applied_lens_id: CameraLensId | null = null;
       let applied_lens_params: Record<string, number> | null = null;
 
       if (!use_clean) {
         try {
+          const resolved_sticker =
+            lens_id === 'instant'
+              ? resolveInstantSticker(instant_sticker, custom_sticker_options)
+              : null;
           const exported = await exportLensedPhoto({
             source_uri: source_to_persist,
             lens_id,
@@ -405,6 +457,11 @@ export default function CameraScreen() {
             caption: note.trim() || undefined,
             trip_name: effective_trip_id ? active_trip_name : undefined,
             instant_sticker: lens_id === 'instant' ? instant_sticker : undefined,
+            instant_sticker_source: resolved_sticker?.source,
+            instant_sticker_placement:
+              lens_id === 'instant' && instant_sticker !== 'none'
+                ? sticker_placement
+                : undefined,
             captured_at: captured.captured_at,
           });
           source_to_persist = exported.uri;
@@ -420,6 +477,12 @@ export default function CameraScreen() {
             `Couldn't apply ${active_lens_preset.label} on this device. Retry or save the original photo.`,
           );
           return;
+        }
+        try {
+          const original_copy = await persistOriginalPhoto(repo.scope, clean_source_uri);
+          added_original_file = original_copy.file_name;
+        } catch (orig_error) {
+          console.warn('Could not save original copy for re-editing:', orig_error);
         }
       }
 
@@ -443,9 +506,18 @@ export default function CameraScreen() {
           latitude: point?.latitude ?? null,
           longitude: point?.longitude ?? null,
           orientation: captured.orientation,
-          ...(applied_lens_id ? { lens_id: applied_lens_id, lens_params: applied_lens_params } : {}),
+          ...(applied_lens_id
+            ? {
+                lens_id: applied_lens_id,
+                lens_params: applied_lens_params,
+                ...(added_original_file ? { original_local_file_name: added_original_file } : {}),
+              }
+            : {}),
           ...(applied_lens_id === 'instant' && instant_sticker !== 'none'
-            ? { instant_sticker }
+            ? {
+                instant_sticker,
+                ...(sticker_placement ? { instant_sticker_placement: sticker_placement } : {}),
+              }
             : {}),
         },
       });
@@ -471,6 +543,7 @@ export default function CameraScreen() {
       });
 
       added_file = null;
+      added_original_file = null;
       if (Platform.OS === 'android') Vibration.vibrate(8);
       clearCapturedMedia();
       setNote('');
@@ -481,6 +554,7 @@ export default function CameraScreen() {
       }
     } catch (failure) {
       if (added_file) discardUncommittedPhoto(repo.scope, added_file);
+      if (added_original_file) deleteOriginalPhoto(repo.scope, added_original_file);
       setError(saveErrorMessage(failure));
     } finally {
       deleteTempLensFile(exported_temp_uri);
@@ -566,6 +640,9 @@ export default function CameraScreen() {
               caption={note}
               trip_name={effective_trip_id ? active_trip_name : undefined}
               instant_sticker={instant_sticker}
+              custom_stickers={custom_sticker_options}
+              sticker_placement={sticker_placement}
+              onStickerPlacementChange={setStickerPlacement}
               comparing={comparing}
               disabled={saving}
               onComparingChange={setComparing}
@@ -630,10 +707,13 @@ export default function CameraScreen() {
             selected_id={lens_id}
             params={lens_params}
             instant_sticker={instant_sticker}
+            custom_stickers={custom_sticker_options}
             disabled={saving}
             onSelectLens={handleSelectLens}
             onChangePrimaryPercent={handleChangeLensPrimary}
             onSelectSticker={setInstantSticker}
+            onPressAddSticker={() => setStickerMakerOpen(true)}
+            onDeleteCustomSticker={handleDeleteCustomSticker}
           />
         )}
 
@@ -792,6 +872,14 @@ export default function CameraScreen() {
                 : 'Save memory'}
           </Text>
         </Pressable>
+
+        <StickerMakerModal
+          visible={sticker_maker_open}
+          default_label={effective_trip_id ? active_trip_name : undefined}
+          onClose={() => setStickerMakerOpen(false)}
+          onCreateSticker={createCustomSticker}
+          onCreated={(created) => setInstantSticker(created.id)}
+        />
       </KeyboardAvoidingView>
     );
   }
@@ -809,6 +897,7 @@ export default function CameraScreen() {
         lens_params={lens_params}
         trip_name={effective_trip_id ? active_trip_name : undefined}
         instant_sticker={instant_sticker}
+        custom_stickers={custom_sticker_options}
         top_inset={insets.top}
         comparing={live_comparing}
         mode={mode}
@@ -878,9 +967,12 @@ export default function CameraScreen() {
               selected_id={lens_id}
               params={lens_params}
               instant_sticker={instant_sticker}
+              custom_stickers={custom_sticker_options}
               onSelectLens={handleSelectLens}
               onChangePrimaryPercent={handleChangeLensPrimary}
               onSelectSticker={setInstantSticker}
+              onPressAddSticker={() => setStickerMakerOpen(true)}
+              onDeleteCustomSticker={handleDeleteCustomSticker}
             />
           </View>
         )}
@@ -962,6 +1054,14 @@ export default function CameraScreen() {
           </View>
         </View>
       </View>
+
+      <StickerMakerModal
+        visible={sticker_maker_open}
+        default_label={effective_trip_id ? active_trip_name : undefined}
+        onClose={() => setStickerMakerOpen(false)}
+        onCreateSticker={createCustomSticker}
+        onCreated={(created) => setInstantSticker(created.id)}
+      />
     </View>
   );
 }
