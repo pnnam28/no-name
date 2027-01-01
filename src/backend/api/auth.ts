@@ -19,12 +19,13 @@ export const auth_api = {
   // TODO: Confirm resend input before adding parameters.
   resendVerification: () => request<unknown>('/auth/resend-verification', { method: 'POST' }),
   // TODO: Supply refresh credentials once the token strategy is agreed.
-  signInViaToken: () =>
+  signInViaToken: (signal?: AbortSignal) =>
     request<TokenValidationResponse>(
       '/auth/sign-in-via-token',
       {
         method: 'GET',
         authenticated: true,
+        signal,
       },
     ),
 

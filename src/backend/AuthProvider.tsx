@@ -35,18 +35,23 @@ import { auth_api } from './api/auth';
 
 import {
   ApiError,
+  isOfflineAuthError,
 } from './api/client';
 
 import {
   clearAuthSession,
+  setSessionActivity,
 } from './auth.store';
 
 import {
   TokenStorageError,
 } from './utils/token-storage';
 
+const session_verify_timeout_ms = 8_000;
+
 
 configureApi(backend_url);
+console.log(backend_url)
 export function useAuthSession(){
     return useSyncExternalStore(subscribeAuth, getAuthState, getAuthState);
 }
@@ -60,6 +65,7 @@ export function AuthProvider({
   const [ready, setReady] = useState(false);
   const [error_message, setErrorMessage] =
     useState<string | null>(null);
+  const [terminal_auth_error, setTerminalAuthError] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -72,29 +78,48 @@ export function AuthProvider({
         if (
           getAuthState().status === 'authenticated'
         ) {
-          const result =
-            await auth_api.signInViaToken();
+          const controller = new AbortController();
+          const timeout_id = setTimeout(() => {
+            controller.abort();
+          }, session_verify_timeout_ms);
 
-          if (
-            typeof result?.user_id !== 'string' ||
-            !result.user_id.trim()
-          ) {
-            throw new ApiError(
-              502,
-              'INVALID_VALIDATION_RESPONSE',
-            );
-          }
+          try {
+            const result =
+              await auth_api.signInViaToken(controller.signal);
 
-          const saved_user = getAuthState().user;
+            if (
+              typeof result?.user_id !== 'string' ||
+              !result.user_id.trim()
+            ) {
+              throw new ApiError(
+                502,
+                'INVALID_VALIDATION_RESPONSE',
+              );
+            }
 
-          if (
-            saved_user &&
-            saved_user.id !== result.user_id
-          ) {
-            throw new ApiError(
-              502,
-              'SESSION_IDENTITY_MISMATCH',
-            );
+            const saved_user = getAuthState().user;
+
+            if (
+              saved_user &&
+              saved_user.id !== result.user_id
+            ) {
+              throw new ApiError(
+                502,
+                'SESSION_IDENTITY_MISMATCH',
+              );
+            }
+          } catch (verify_error) {
+            if (isOfflineAuthError(verify_error)) {
+              // Reuse the saved local session when offline or the backend is unreachable.
+              setSessionActivity(
+                false,
+                'Offline — using your saved session until the server is reachable.',
+              );
+            } else {
+              throw verify_error;
+            }
+          } finally {
+            clearTimeout(timeout_id);
           }
         }
 
@@ -102,18 +127,21 @@ export function AuthProvider({
           setReady(true);
         }
       } catch (error) {
+        const is_terminal =
+          error instanceof ApiError &&
+          (
+            error.code === 'REFRESH_REJECTED' ||
+            error.code === 'NO_REFRESH_TOKEN'
+          );
         const message =
           error instanceof TokenStorageError
             ? 'Unable to read or save credentials. Unlock your device and retry.'
-            : error instanceof ApiError &&
-                (
-                  error.code === 'REFRESH_REJECTED' ||
-                  error.code === 'NO_REFRESH_TOKEN'
-                )
+            : is_terminal
               ? 'Your saved session cannot be renewed. Please sign in again.'
               : 'Unable to verify the session. Check your connection and retry.';
 
         if (active) {
+          setTerminalAuthError(is_terminal);
           setErrorMessage(message);
         }
       }
@@ -129,6 +157,7 @@ export function AuthProvider({
   async function signInAgain() {
     try {
       await clearAuthSession();
+      setTerminalAuthError(false);
       setErrorMessage(null);
       setReady(true);
     } catch {
@@ -158,16 +187,18 @@ export function AuthProvider({
               {error_message}
             </Text>
 
-            <Button
-              title="Retry"
-              onPress={() => {
-                setErrorMessage(null);
-                setAttempt((value) => value + 1);
-              }}
-            />
+            {!terminal_auth_error && (
+              <Button
+                title="Retry"
+                onPress={() => {
+                  setErrorMessage(null);
+                  setAttempt((value) => value + 1);
+                }}
+              />
+            )}
 
             <Button
-              title="Clear saved session and sign in"
+              title={terminal_auth_error ? 'Sign in again' : 'Clear saved session and sign in'}
               onPress={() => {
                 void signInAgain();
               }}

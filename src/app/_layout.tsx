@@ -8,6 +8,7 @@ import { AuthProvider, useAuthSession } from '@/backend/AuthProvider';
 import { PowerSyncProvider } from '@/powersync/PowerSyncProvider';
 import { useThemeTokens } from '@/hooks/use-theme';
 import { ThemePreferenceProvider } from '@/theme/ThemePreferenceProvider';
+import { AppUpdateBanner } from '@/features/AppUpdateBanner';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -46,6 +47,7 @@ function AppShell() {
             <AuthenticatedRouter />
           </PowerSyncProvider>
         </AuthProvider>
+        <AppUpdateBanner />
       </ThemeProvider>
     </GestureHandlerRootView>
   );

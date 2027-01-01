@@ -229,3 +229,17 @@ export function formatDuration(duration_ms: number): string {
   const minutes = total_minutes % 60;
   return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
 }
+
+export function formatSteps(steps: number | null | undefined): string {
+  if (typeof steps !== 'number' || !Number.isFinite(steps) || steps < 0) {
+    return '—';
+  }
+  const rounded = Math.round(steps);
+  if (rounded < 1000) {
+    return String(rounded);
+  }
+  if (rounded >= 100_000) {
+    return `${Math.round(rounded / 1000)}k`;
+  }
+  return `${(rounded / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+}

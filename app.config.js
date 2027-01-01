@@ -40,7 +40,40 @@ const plugins = [
     },
   ],
   'expo-video',
+  [
+    'expo-notifications',
+    {
+      color: '#D46D44',
+      defaultChannel: 'default',
+      enableRemoteNotifications: true,
+      enableBackgroundRemoteNotifications: false,
+    },
+  ],
   '@rnmapbox/maps',
+  [
+    './plugins/with-expo-widgets',
+    {
+      bundleIdentifier: 'com.nonamev1.vivu.widgets',
+      groupIdentifier: 'group.com.nonamev1.vivu',
+      enablePushNotifications: false,
+      enableAndroid: true,
+      widgets: [
+        {
+          name: 'TripTrackingWidget',
+          displayName: 'Trip Tracking',
+          description: 'Shows your active trip, motion state, GPS accuracy, and recorded points.',
+          android: {
+            minWidth: 200,
+            minHeight: 80,
+            targetCellWidth: 4,
+            targetCellHeight: 2,
+            resizeMode: 'both',
+            initialLayout: './src/map/tracking-widget.android.tsx',
+          },
+        },
+      ],
+    },
+  ],
   [
     'expo-location',
     {
@@ -50,9 +83,10 @@ const plugins = [
         'Allow no name to track your trip route in the background while tracking is turned on.',
       locationAlwaysAndWhenInUsePermission:
         'Allow no name to track your trip route in the background while tracking is turned on.',
-      motionUsagePermission: false,
+      motionUsagePermission:
+        'Allow no name to detect walking, running, biking, driving, and flights so GPS tracking saves battery.',
       locationFullAccuracyPermission: false,
-      isAndroidMotionActivityEnabled: false,
+      isAndroidMotionActivityEnabled: true,
       isIosBackgroundLocationEnabled: true,
       isAndroidBackgroundLocationEnabled: true,
       isAndroidForegroundServiceEnabled: true,
@@ -78,6 +112,13 @@ module.exports = {
     icon: './assets/images/icon.png',
     scheme: 'noname',
     userInterfaceStyle: 'automatic',
+    updates: {
+      url: "https://u.expo.dev/80b9fa53-2d26-4112-a790-5969a2204bf3",
+    },
+
+    runtimeVersion: {
+      policy: "appVersion",
+    },
     ios: {
       icon: './assets/images/icon.png',
       bundleIdentifier: 'com.nonamev1.vivu',

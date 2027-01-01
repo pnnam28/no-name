@@ -1,4 +1,5 @@
 import {
+  clearAuthSession,
   getAuthState,
   getRefreshTokenInMemory,
   setSessionActivity,
@@ -45,6 +46,58 @@ let refresh_promise: Promise<void> | null = null;
 // Keep received tokens if saving fails.
 // The next attempt retries saving instead of reusing the old refresh token.
 let pending_tokens: PendingTokens | null = null;
+
+// Remember a terminally rejected token pair so concurrent/subsequent callers
+// never hammer /auth/refresh-token again for the same dead session.
+let rejected_session: {
+  refresh_token: string | null;
+  access_token: string | null;
+} | null = null;
+
+// Avoid tight retry loops on transient refresh failures (network/5xx) while on screen.
+const transient_refresh_cooldown_ms = 5_000;
+let last_transient_failure: {
+  refresh_token: string | null;
+  at_ms: number;
+} | null = null;
+
+function isSameRejectedSession(
+  current_refresh_token: string | null,
+  current_access_token: string | null,
+): boolean {
+  return Boolean(
+    rejected_session &&
+      rejected_session.refresh_token === current_refresh_token &&
+      rejected_session.access_token === current_access_token,
+  );
+}
+
+export function isOfflineAuthError(error: unknown): error is ApiError {
+  if (!(error instanceof ApiError)) {
+    return false;
+  }
+  if (
+    error.code === 'INVALID_VALIDATION_RESPONSE' ||
+    error.code === 'SESSION_IDENTITY_MISMATCH'
+  ) {
+    return false;
+  }
+  if (
+    error.code === 'NETWORK_ERROR' ||
+    error.code === 'REFRESH_COOLDOWN' ||
+    error.code === 'REQUEST_CANCELLED'
+  ) {
+    return true;
+  }
+  return error.status >= 500;
+}
+
+function isTerminalRefreshError(error: unknown): error is ApiError {
+  return (
+    error instanceof ApiError &&
+    (error.code === 'REFRESH_REJECTED' || error.code === 'NO_REFRESH_TOKEN')
+  );
+}
 
 export function configureApi(url: string): void {
   if (!/^https?:\/\//i.test(url)) {
@@ -117,7 +170,9 @@ async function sendRequest(
     });
   } catch (err) {
     checkCancellation(options.signal);
-    console.error(err);
+    if (typeof __DEV__ !== 'undefined' && __DEV__) {
+      console.warn('[api] Network error:', path, err);
+    }
 
     throw new ApiError(0, 'NETWORK_ERROR');
   }
@@ -174,21 +229,48 @@ export function refreshSession(
     return refresh_promise;
   }
 
+  const auth_before = getAuthState();
+  if (auth_before.status !== 'authenticated') {
+    pending_tokens = null;
+    return Promise.reject(new ApiError(401, 'AUTH_REQUIRED'));
+  }
+
   // Another request may already have renewed the access token.
   if (
     !pending_tokens &&
     failed_access_token &&
-    getAuthState().access_token !== failed_access_token
+    auth_before.access_token !== failed_access_token
   ) {
     return Promise.resolve();
   }
 
   refresh_promise = (async () => {
     setSessionActivity(true);
+    let current_refresh_token: string | null = null;
+    let current_access_token: string | null = null;
 
     try {
-      const current_refresh_token =
-        getRefreshTokenInMemory();
+      const auth_state = getAuthState();
+      if (auth_state.status !== 'authenticated') {
+        pending_tokens = null;
+        throw new ApiError(401, 'AUTH_REQUIRED');
+      }
+
+      current_refresh_token = getRefreshTokenInMemory();
+      current_access_token = auth_state.access_token ?? null;
+
+      if (isSameRejectedSession(current_refresh_token, current_access_token)) {
+        pending_tokens = null;
+        throw new ApiError(
+          401,
+          current_refresh_token ? 'REFRESH_REJECTED' : 'NO_REFRESH_TOKEN',
+        );
+      }
+
+      // Reset stale rejection marker when a brand-new session is active.
+      if (rejected_session) {
+        rejected_session = null;
+      }
 
       if (!current_refresh_token) {
         throw new ApiError(0, 'NO_REFRESH_TOKEN');
@@ -203,16 +285,30 @@ export function refreshSession(
         pending_tokens = null;
       }
 
+      if (
+        !pending_tokens &&
+        last_transient_failure &&
+        last_transient_failure.refresh_token === current_refresh_token &&
+        Date.now() - last_transient_failure.at_ms < transient_refresh_cooldown_ms
+      ) {
+        throw new ApiError(0, 'REFRESH_COOLDOWN');
+      }
+
       if (!pending_tokens) {
         const response = await sendRequest(
           '/auth/refresh-token',
           { method: 'GET' },
           current_refresh_token,
         );
-        console.log("re",response)
-        if (response.status === 401) {
+        if (response.status === 401 || response.status === 403) {
+          if (typeof __DEV__ !== 'undefined' && __DEV__) {
+            console.warn('[auth] Refresh token rejected:', {
+              path: '/auth/refresh-token',
+              status: response.status,
+            });
+          }
           throw new ApiError(
-            401,
+            response.status,
             'REFRESH_REJECTED',
           );
         }
@@ -222,6 +318,12 @@ export function refreshSession(
         );
 
         if (!isRefreshResponse(tokens)) {
+          if (typeof __DEV__ !== 'undefined' && __DEV__) {
+            console.warn('[auth] Invalid refresh response payload:', {
+              path: '/auth/refresh-token',
+              status: response.status,
+            });
+          }
           throw new ApiError(
             502,
             'INVALID_REFRESH_RESPONSE',
@@ -242,22 +344,51 @@ export function refreshSession(
       );
 
       pending_tokens = null;
+      rejected_session = null;
+      last_transient_failure = null;
 
       setSessionActivity(
         false,
         'Session renewed.',
       );
     } catch (error) {
+      if (isTerminalRefreshError(error)) {
+        pending_tokens = null;
+        last_transient_failure = null;
+        rejected_session = {
+          refresh_token: current_refresh_token,
+          access_token: current_access_token,
+        };
+        setSessionActivity(
+          false,
+          error.code === 'NO_REFRESH_TOKEN'
+            ? 'No refresh token is available. Please sign in again.'
+            : 'Your refresh token was rejected. Please sign in again.',
+        );
+        // Sign out immediately so PowerSync disconnects, retries stop, and the router returns to sign-in.
+        await clearAuthSession().catch(() => undefined);
+        throw error;
+      }
+
+      if (
+        !(error instanceof TokenStorageError) &&
+        !(error instanceof Error && error.message === 'SESSION_CHANGED') &&
+        !(error instanceof ApiError && (error.code === 'AUTH_REQUIRED' || error.code === 'REFRESH_COOLDOWN'))
+      ) {
+        last_transient_failure = {
+          refresh_token: current_refresh_token,
+          at_ms: Date.now(),
+        };
+      }
+
+      if (error instanceof Error && error.message === 'SESSION_CHANGED') {
+        pending_tokens = null;
+      }
+
       const message =
         error instanceof TokenStorageError
           ? 'New tokens could not be saved. Retry to save them.'
-          : error instanceof ApiError &&
-              error.code === 'REFRESH_REJECTED'
-            ? 'Your refresh token was rejected. Please sign in again.'
-            : error instanceof ApiError &&
-                error.code === 'NO_REFRESH_TOKEN'
-              ? 'No refresh token is available. Please sign in again.'
-              : 'Unable to renew the session. Check your connection and retry.';
+          : 'Unable to renew the session. Check your connection and retry.';
 
       setSessionActivity(false, message);
 
@@ -331,6 +462,13 @@ export async function request<T>(
     }
 
     if (attempt === max_refresh_attempts) {
+      if (typeof __DEV__ !== 'undefined' && __DEV__) {
+        console.warn('[auth] Request still returned 401 after max refreshes:', {
+          method: request_options.method,
+          path,
+          status: response.status,
+        });
+      }
       throw new ApiError(
         401,
         'AUTH_RETRY_LIMIT',

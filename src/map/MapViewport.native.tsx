@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Linking, StyleSheet, Text, View } from 'react-native';
 import * as Location from 'expo-location';
 import Mapbox, { Camera, CircleLayer, Images, LineLayer, LocationPuck, MapView, MarkerView, RasterDemSource, ShapeSource, SymbolLayer, Terrain, UserTrackingMode } from '@rnmapbox/maps';
-import { map_style_url, mapbox_public_token, terrain_source_url } from './map.config';
+import { useThemeTokens } from '@/hooks/use-theme';
+import { mapbox_public_token, resolveMapStyleUrl, terrain_source_url } from './map.config';
+import { useMapStyle } from './map-style.store';
 import { cinematicCamera, demo_cards_geojson, demo_route_geojson, routePosition } from './demo-route';
 import { buildRouteTimeline, computeCameraPose, interpolateRoute, type FocusTarget } from './camera-engine';
 import { MemoryPin } from './MemoryPin';
@@ -20,8 +22,16 @@ const demo_card_images = {
   'demo-card-3': require('../../assets/test-images/1.jpg'),
 };
 
+const route_arrow_images = {
+  'route-arrow': require('../../assets/images/map/route-arrow.png'),
+};
+
 if (mapbox_public_token) Mapbox.setAccessToken(mapbox_public_token);
 export default function MapViewport({ onError, onReady, three_d_enabled = false, recenter_key, demo_progress, cinematic = false, onLocationStatus, trip_memories = [], onMemoryPress, route_line_style, route_replay_key, tracked_coordinates = [], route_leg_icons = [] }: MapViewportProps) {
+  const tokens = useThemeTokens();
+  const { map_style_id } = useMapStyle();
+  const active_style_url = resolveMapStyleUrl(map_style_id, tokens.is_dark);
+  const [style_version, setStyleVersion] = useState(0);
   const camera = useRef<Camera>(null);
   const [location_enabled, setLocationEnabled] = useState(false);
   const [follow_user, setFollowUser] = useState(false);
@@ -171,9 +181,13 @@ export default function MapViewport({ onError, onReady, three_d_enabled = false,
   const track_dots_geojson = useMemo(() => {
     const dots = trip_memories.filter(point => point.is_track_point);
     if (dots.length === 0) return null;
+    // Cap rendered GPS dots with even stride so 1,000+ dots never stall Mapbox GeoJSON serialization.
+    const max_dots = 400;
+    const stride = dots.length > max_dots ? Math.ceil(dots.length / max_dots) : 1;
+    const sampled = stride === 1 ? dots : dots.filter((_, index) => index % stride === 0);
     return {
       type: 'FeatureCollection' as const,
-      features: dots.map(point => ({
+      features: sampled.map(point => ({
         type: 'Feature' as const,
         id: point.id,
         properties: { id: point.id },
@@ -200,11 +214,15 @@ export default function MapViewport({ onError, onReady, three_d_enabled = false,
     };
   }, [tracked_coordinates]);
   const terrain_active = three_d_enabled || (demo_active && cinematic);
-  return <MapView style={StyleSheet.absoluteFill} styleURL={map_style_url} surfaceView={true}
+  return <MapView style={StyleSheet.absoluteFill} styleURL={active_style_url} surfaceView={true}
     scrollEnabled zoomEnabled rotateEnabled pitchEnabled={three_d_enabled} logoEnabled attributionEnabled scaleBarEnabled={false}
     compassEnabled compassFadeWhenNorth={false} compassPosition={{ bottom: 122, right: 22 }}
     attributionPosition={{ bottom: 122, left: 12 }} logoPosition={{ bottom: 122, left: 42 }}
-    onMapLoadingError={onError} onDidFinishLoadingStyle={onReady}
+    onMapLoadingError={onError}
+    onDidFinishLoadingStyle={() => {
+      setStyleVersion(value => value + 1);
+      onReady();
+    }}
     onMapIdle={state => {
       const next_zoom = state.properties?.zoom;
       if (typeof next_zoom === 'number' && Number.isFinite(next_zoom)) {
@@ -226,9 +244,8 @@ export default function MapViewport({ onError, onReady, three_d_enabled = false,
     <RasterDemSource id="terrain-dem" url={terrain_source_url} tileSize={512} maxZoomLevel={14}>
       <Terrain sourceID="terrain-dem" style={{ exaggeration: terrain_active ? 1 : 0 }} />
     </RasterDemSource>
-    {location_enabled && !demo_active && (
-      <LocationPuck puckBearingEnabled puckBearing="heading" pulsing="default" visible />
-    )}
+    {location_enabled && !demo_active && <LocationPuck visible />}
+    {(!demo_active || replay_real_trip) && <Images key={`route-arrows-${style_version}`} images={route_arrow_images} />}
     {!demo_active && tracked_route_geojson && (
       <ShapeSource id="tracked-route" shape={tracked_route_geojson}>
         <LineLayer
@@ -249,6 +266,21 @@ export default function MapViewport({ onError, onReady, three_d_enabled = false,
             lineOpacity: line_style.opacity,
             lineCap: 'round',
             lineJoin: 'round',
+          }}
+        />
+        <SymbolLayer
+          id="tracked-route-arrows"
+          style={{
+            iconImage: 'route-arrow',
+            symbolPlacement: 'line',
+            symbolSpacing: 72,
+            iconSize: 0.24,
+            iconRotationAlignment: 'map',
+            iconPitchAlignment: 'map',
+            iconKeepUpright: false,
+            iconAllowOverlap: true,
+            iconIgnorePlacement: true,
+            iconOpacity: Math.max(0.7, line_style.opacity),
           }}
         />
       </ShapeSource>
@@ -275,6 +307,21 @@ export default function MapViewport({ onError, onReady, three_d_enabled = false,
             lineCap: 'round',
             lineJoin: 'round',
             ...(line_style.dasharray ? { lineDasharray: line_style.dasharray } : {}),
+          }}
+        />
+        <SymbolLayer
+          id="trip-route-arrows"
+          style={{
+            iconImage: 'route-arrow',
+            symbolPlacement: 'line',
+            symbolSpacing: 72,
+            iconSize: 0.24,
+            iconRotationAlignment: 'map',
+            iconPitchAlignment: 'map',
+            iconKeepUpright: false,
+            iconAllowOverlap: true,
+            iconIgnorePlacement: true,
+            iconOpacity: Math.max(0.7, line_style.opacity),
           }}
         />
       </ShapeSource>

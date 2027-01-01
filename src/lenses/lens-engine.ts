@@ -15,6 +15,7 @@ import {
 import { getInstantSticker } from './instant-stickers';
 import {
   clampStickerCenterPx,
+  clampStickerScale,
   isValidStickerPlacement,
 } from './sticker-placement';
 import {
@@ -250,52 +251,81 @@ export async function exportLensedPhoto(input: LensExportInput): Promise<LensExp
         false,
       );
     }
+  }
 
-    const sticker_source =
-      input.instant_sticker_source ?? getInstantSticker(input.instant_sticker).source;
-    if (sticker_source) {
-      try {
-        const sticker_uri =
-          typeof sticker_source === 'number'
-            ? RNImage.resolveAssetSource(sticker_source)?.uri
-            : sticker_source.uri;
-        if (sticker_uri) {
-          const sticker_data = await Skia.Data.fromURI(sticker_uri);
-          const sticker_image = Skia.Image.MakeImageFromEncoded(sticker_data);
-          if (sticker_image) {
-            const sticker_size = Math.round(Math.min(out_w * 0.2, bottom_pad * 1.15));
-            const placement = input.instant_sticker_placement;
-            const raw_center_x = isValidStickerPlacement(placement)
-              ? placement.x * out_w
-              : out_w - side_pad - Math.round(sticker_size * 0.52);
-            const raw_center_y = isValidStickerPlacement(placement)
-              ? placement.y * out_h
-              : footer_top + Math.round(bottom_pad * 0.42);
-            const clamped_center = clampStickerCenterPx(
-              raw_center_x,
-              raw_center_y,
-              out_w,
-              out_h,
-              sticker_size,
-            );
-            const sticker_paint = Skia.Paint();
-            sticker_paint.setAntiAlias(true);
-            canvas.save();
-            canvas.translate(clamped_center.x, clamped_center.y);
-            canvas.rotate(-8, 0, 0);
-            canvas.drawImageRect(
-              sticker_image,
-              Skia.XYWHRect(0, 0, sticker_image.width(), sticker_image.height()),
-              Skia.XYWHRect(-sticker_size / 2, -sticker_size / 2, sticker_size, sticker_size),
-              sticker_paint,
-            );
-            canvas.restore();
-            sticker_image.dispose();
-          }
-        }
-      } catch (sticker_error) {
-        console.warn('[lenses] Could not draw Instant sticker:', sticker_error);
-      }
+  // Draw up to 2 stickers on ANY lens/filter (not limited to Instant Polaroid).
+  const is_polaroid = Boolean(preset.has_polaroid_frame);
+  const sticker_slots = [
+    {
+      id: input.instant_sticker,
+      source: input.instant_sticker_source ?? getInstantSticker(input.instant_sticker).source,
+      placement: input.instant_sticker_placement,
+      default_x: (sticker_size: number) => out_w - side_pad - Math.round(sticker_size * 0.52),
+      default_y: (sticker_size: number) =>
+        is_polaroid
+          ? out_h - bottom_pad + Math.round(bottom_pad * 0.42)
+          : out_h - side_pad - Math.round(sticker_size * 0.6),
+      rotation: -8,
+    },
+    {
+      id: input.instant_sticker_2,
+      source:
+        input.instant_sticker_2_source ??
+        (input.instant_sticker_2 ? getInstantSticker(input.instant_sticker_2).source : undefined),
+      placement: input.instant_sticker_placement_2,
+      default_x: (sticker_size: number) => side_pad + Math.round(sticker_size * 0.52),
+      default_y: (sticker_size: number) =>
+        is_polaroid
+          ? out_h - bottom_pad + Math.round(bottom_pad * 0.42)
+          : out_h - side_pad - Math.round(sticker_size * 0.6),
+      rotation: 7,
+    },
+  ];
+
+  for (const slot of sticker_slots) {
+    if (!slot.source) continue;
+    try {
+      const sticker_uri =
+        typeof slot.source === 'number'
+          ? RNImage.resolveAssetSource(slot.source)?.uri
+          : slot.source.uri;
+      if (!sticker_uri) continue;
+      const sticker_data = await Skia.Data.fromURI(sticker_uri);
+      const sticker_image = Skia.Image.MakeImageFromEncoded(sticker_data);
+      if (!sticker_image) continue;
+      const base_sticker_size = is_polaroid
+        ? Math.min(out_w * 0.2, bottom_pad * 1.15)
+        : Math.round(out_w * 0.19);
+      const sticker_scale = clampStickerScale(slot.placement?.scale);
+      const sticker_size = Math.round(base_sticker_size * sticker_scale);
+      const raw_center_x = isValidStickerPlacement(slot.placement)
+        ? slot.placement.x * out_w
+        : slot.default_x(sticker_size);
+      const raw_center_y = isValidStickerPlacement(slot.placement)
+        ? slot.placement.y * out_h
+        : slot.default_y(sticker_size);
+      const clamped_center = clampStickerCenterPx(
+        raw_center_x,
+        raw_center_y,
+        out_w,
+        out_h,
+        sticker_size,
+      );
+      const sticker_paint = Skia.Paint();
+      sticker_paint.setAntiAlias(true);
+      canvas.save();
+      canvas.translate(clamped_center.x, clamped_center.y);
+      canvas.rotate(slot.rotation, 0, 0);
+      canvas.drawImageRect(
+        sticker_image,
+        Skia.XYWHRect(0, 0, sticker_image.width(), sticker_image.height()),
+        Skia.XYWHRect(-sticker_size / 2, -sticker_size / 2, sticker_size, sticker_size),
+        sticker_paint,
+      );
+      canvas.restore();
+      sticker_image.dispose();
+    } catch (sticker_error) {
+      console.warn('[lenses] Could not draw sticker:', sticker_error);
     }
   }
 

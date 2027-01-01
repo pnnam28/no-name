@@ -2,6 +2,7 @@ import { randomUUID } from 'expo-crypto';
 import type { Trip } from '@/local/repository';
 import { validateDates } from '@/local/repository';
 import { powersync_db } from './db';
+import { resolveExtendedTripEndTime } from './trip-end-time';
 
 export interface PowerSyncTripRow {
   id: string;
@@ -119,4 +120,29 @@ export async function deletePowerSyncTrip(id: string): Promise<void> {
     await tx.execute('DELETE FROM trip WHERE id = ?', [id]);
     await tx.execute('DELETE FROM trip_members WHERE trip_id = ?', [id]);
   });
+}
+
+/**
+ * Extends a trip's `ended_time` when a media item's timestamp is later than
+ * the existing end time (syncs to backend via PATCH /trip/end).
+ */
+export async function extendTripEndTimeIfNeeded(
+  trip_id: string,
+  candidate_time: string | null | undefined,
+): Promise<string | null> {
+  if (!trip_id || !candidate_time) return null;
+  const row = await powersync_db.getOptional<{ ended_time: string | null }>(
+    'SELECT ended_time FROM trip WHERE id = ?',
+    [trip_id],
+  );
+  if (!row) return null;
+
+  const next_ended_time = resolveExtendedTripEndTime(row.ended_time, candidate_time);
+  if (!next_ended_time) return null;
+
+  await powersync_db.execute('UPDATE trip SET ended_time = ? WHERE id = ?', [
+    next_ended_time,
+    trip_id,
+  ]);
+  return next_ended_time;
 }

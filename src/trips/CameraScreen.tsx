@@ -19,6 +19,7 @@ import {
   useOrientation,
   type FlashMode,
 } from 'react-native-vision-camera';
+import { Image } from 'expo-image';
 import * as Location from 'expo-location';
 import { useQuery } from '@powersync/react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -77,6 +78,8 @@ interface CapturedMedia {
 
 type ReviewDrawer = 'none' | 'lens' | 'details';
 
+const filter_icon = require('../../assets/images/clay/tools/filter.png');
+
 export default function CameraScreen() {
   const insets = useSafeAreaInsets();
   const tokens = useThemeTokens();
@@ -129,6 +132,9 @@ export default function CameraScreen() {
   const [lens_params, setLensParams] = useState<LensParams>(() => cloneLensParams(clean_lens_params));
   const [instant_sticker, setInstantSticker] = useState<InstantStickerId>(default_instant_sticker_id);
   const [sticker_placement, setStickerPlacement] = useState<StickerPlacement | null>(null);
+  const [instant_sticker_2, setInstantSticker2] = useState<InstantStickerId>(default_instant_sticker_id);
+  const [sticker_placement_2, setStickerPlacement2] = useState<StickerPlacement | null>(null);
+  const [active_sticker_slot, setActiveStickerSlot] = useState<1 | 2>(1);
   const [sticker_maker_open, setStickerMakerOpen] = useState(false);
   const [live_lens_open, setLiveLensOpen] = useState(false);
   const [live_comparing, setLiveComparing] = useState(false);
@@ -165,6 +171,13 @@ export default function CameraScreen() {
         }
         return current;
       });
+      setInstantSticker2((current) => {
+        if (current === sticker_id) {
+          setStickerPlacement2(null);
+          return default_instant_sticker_id;
+        }
+        return current;
+      });
     },
     [deleteCustomSticker],
   );
@@ -188,6 +201,19 @@ export default function CameraScreen() {
   }, [param_trip_id, selected_trip_id, reference_trip_id, active_trips, trips]);
 
   const active_lens_preset = useMemo(() => getLensPreset(lens_id), [lens_id]);
+
+  const handleSelectSticker = useCallback(
+    (next_sticker_id: InstantStickerId) => {
+      if (active_sticker_slot === 2) {
+        setInstantSticker2(next_sticker_id);
+        if (next_sticker_id === 'none') setStickerPlacement2(null);
+      } else {
+        setInstantSticker(next_sticker_id);
+        if (next_sticker_id === 'none') setStickerPlacement(null);
+      }
+    },
+    [active_sticker_slot],
+  );
   const active_trip_name = trips.find((trip) => trip.id === effective_trip_id)?.name ?? 'Choose trip';
 
   useFocusEffect(
@@ -436,7 +462,11 @@ export default function CameraScreen() {
     let added_file: string | null = null;
     let added_original_file: string | null = null;
     let exported_temp_uri: string | null = null;
-    const use_clean = Boolean(options?.skip_lens) || captured.is_video || isCleanLens(lens_id, lens_params);
+    const has_stickers = instant_sticker !== 'none' || instant_sticker_2 !== 'none';
+    const use_clean =
+      Boolean(options?.skip_lens) ||
+      captured.is_video ||
+      (isCleanLens(lens_id, lens_params) && !has_stickers);
     try {
       assertStorage();
       const clean_source_uri = captured.normalized_uri ?? captured.uri;
@@ -447,8 +477,12 @@ export default function CameraScreen() {
       if (!use_clean) {
         try {
           const resolved_sticker =
-            lens_id === 'instant'
+            instant_sticker !== 'none'
               ? resolveInstantSticker(instant_sticker, custom_sticker_options)
+              : null;
+          const resolved_sticker_2 =
+            instant_sticker_2 !== 'none'
+              ? resolveInstantSticker(instant_sticker_2, custom_sticker_options)
               : null;
           const exported = await exportLensedPhoto({
             source_uri: source_to_persist,
@@ -456,12 +490,14 @@ export default function CameraScreen() {
             params: lens_params,
             caption: note.trim() || undefined,
             trip_name: effective_trip_id ? active_trip_name : undefined,
-            instant_sticker: lens_id === 'instant' ? instant_sticker : undefined,
+            instant_sticker: instant_sticker !== 'none' ? instant_sticker : undefined,
             instant_sticker_source: resolved_sticker?.source,
             instant_sticker_placement:
-              lens_id === 'instant' && instant_sticker !== 'none'
-                ? sticker_placement
-                : undefined,
+              instant_sticker !== 'none' ? sticker_placement : undefined,
+            instant_sticker_2: instant_sticker_2 !== 'none' ? instant_sticker_2 : undefined,
+            instant_sticker_2_source: resolved_sticker_2?.source,
+            instant_sticker_placement_2:
+              instant_sticker_2 !== 'none' ? sticker_placement_2 : undefined,
             captured_at: captured.captured_at,
           });
           source_to_persist = exported.uri;
@@ -513,10 +549,16 @@ export default function CameraScreen() {
                 ...(added_original_file ? { original_local_file_name: added_original_file } : {}),
               }
             : {}),
-          ...(applied_lens_id === 'instant' && instant_sticker !== 'none'
+          ...(instant_sticker !== 'none' && !options?.skip_lens && !captured.is_video
             ? {
                 instant_sticker,
                 ...(sticker_placement ? { instant_sticker_placement: sticker_placement } : {}),
+              }
+            : {}),
+          ...(instant_sticker_2 !== 'none' && !options?.skip_lens && !captured.is_video
+            ? {
+                instant_sticker_2,
+                ...(sticker_placement_2 ? { instant_sticker_placement_2: sticker_placement_2 } : {}),
               }
             : {}),
         },
@@ -640,9 +682,14 @@ export default function CameraScreen() {
               caption={note}
               trip_name={effective_trip_id ? active_trip_name : undefined}
               instant_sticker={instant_sticker}
+              instant_sticker_2={instant_sticker_2}
+              active_sticker_slot={active_sticker_slot}
               custom_stickers={custom_sticker_options}
               sticker_placement={sticker_placement}
+              sticker_placement_2={sticker_placement_2}
+              onSelectStickerSlot={setActiveStickerSlot}
               onStickerPlacementChange={setStickerPlacement}
+              onStickerPlacement2Change={setStickerPlacement2}
               comparing={comparing}
               disabled={saving}
               onComparingChange={setComparing}
@@ -664,15 +711,18 @@ export default function CameraScreen() {
                 (review_drawer === 'lens' || lens_id !== 'clean') && styles.toolbar_pill_active,
               ]}
             >
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.toolbar_pill_text,
-                  (review_drawer === 'lens' || lens_id !== 'clean') && styles.toolbar_pill_text_active,
-                ]}
-              >
-                ◎ {active_lens_preset.label} {review_drawer === 'lens' ? '▴' : '▾'}
-              </Text>
+              <View style={styles.filter_btn_inner}>
+                <Image source={filter_icon} contentFit="contain" style={styles.filter_btn_icon} />
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.toolbar_pill_text,
+                    (review_drawer === 'lens' || lens_id !== 'clean') && styles.toolbar_pill_text_active,
+                  ]}
+                >
+                  {active_lens_preset.label} {review_drawer === 'lens' ? '▴' : '▾'}
+                </Text>
+              </View>
             </Pressable>
           )}
 
@@ -707,11 +757,14 @@ export default function CameraScreen() {
             selected_id={lens_id}
             params={lens_params}
             instant_sticker={instant_sticker}
+            instant_sticker_2={instant_sticker_2}
+            active_sticker_slot={active_sticker_slot}
             custom_stickers={custom_sticker_options}
             disabled={saving}
             onSelectLens={handleSelectLens}
             onChangePrimaryPercent={handleChangeLensPrimary}
-            onSelectSticker={setInstantSticker}
+            onSelectSticker={handleSelectSticker}
+            onSelectStickerSlot={setActiveStickerSlot}
             onPressAddSticker={() => setStickerMakerOpen(true)}
             onDeleteCustomSticker={handleDeleteCustomSticker}
           />
@@ -897,6 +950,7 @@ export default function CameraScreen() {
         lens_params={lens_params}
         trip_name={effective_trip_id ? active_trip_name : undefined}
         instant_sticker={instant_sticker}
+        instant_sticker_2={instant_sticker_2}
         custom_stickers={custom_sticker_options}
         top_inset={insets.top}
         comparing={live_comparing}
@@ -967,10 +1021,13 @@ export default function CameraScreen() {
               selected_id={lens_id}
               params={lens_params}
               instant_sticker={instant_sticker}
+              instant_sticker_2={instant_sticker_2}
+              active_sticker_slot={active_sticker_slot}
               custom_stickers={custom_sticker_options}
               onSelectLens={handleSelectLens}
               onChangePrimaryPercent={handleChangeLensPrimary}
-              onSelectSticker={setInstantSticker}
+              onSelectSticker={handleSelectSticker}
+              onSelectStickerSlot={setActiveStickerSlot}
               onPressAddSticker={() => setStickerMakerOpen(true)}
               onDeleteCustomSticker={handleDeleteCustomSticker}
             />
@@ -1046,9 +1103,12 @@ export default function CameraScreen() {
                   (live_lens_open || lens_id !== 'clean') && styles.lens_toggle_btn_active,
                 ]}
               >
-                <Text numberOfLines={1} style={styles.lens_toggle_text}>
-                  ◎ {live_lens_open ? 'Hide' : active_lens_preset.label}
-                </Text>
+                <View style={styles.filter_btn_inner}>
+                  <Image source={filter_icon} contentFit="contain" style={styles.filter_btn_icon} />
+                  <Text numberOfLines={1} style={styles.lens_toggle_text}>
+                    {live_lens_open ? 'Hide' : active_lens_preset.label}
+                  </Text>
+                </View>
               </Pressable>
             )}
           </View>
@@ -1060,7 +1120,7 @@ export default function CameraScreen() {
         default_label={effective_trip_id ? active_trip_name : undefined}
         onClose={() => setStickerMakerOpen(false)}
         onCreateSticker={createCustomSticker}
-        onCreated={(created) => setInstantSticker(created.id)}
+        onCreated={(created) => handleSelectSticker(created.id)}
       />
     </View>
   );
@@ -1159,6 +1219,15 @@ function createStyles(tokens: ThemeTokens) {
     lens_toggle_btn_active: {
       backgroundColor: c.accent,
       borderColor: c.accent,
+    },
+    filter_btn_inner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+    },
+    filter_btn_icon: {
+      width: 18,
+      height: 18,
     },
     lens_toggle_text: {
       fontSize: 12,

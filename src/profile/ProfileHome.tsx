@@ -24,7 +24,7 @@ export function ProfileHome({ children }: PropsWithChildren) {
 }
 
 function Home({ children }: PropsWithChildren) {
-  const { loading, error, clearCache } = useProfile();
+  const { loading, error, auth_error, clearCache } = useProfile();
   const session = useAuthSession();
   const tokens = useThemeTokens();
   const { preference, setPreference } = useThemePreference();
@@ -104,8 +104,15 @@ function Home({ children }: PropsWithChildren) {
   if (!onboarding_done) {
     return (
       <View style={{ flex: 1, backgroundColor: tokens.colors.background }}>
-        <ProfileScreen onboarding onBusyChange={setBusy} onComplete={() => setOnboardingDone(true)} />
-        {!loading && !!error && (
+        <ProfileScreen
+          onboarding
+          onBusyChange={setBusy}
+          onComplete={() => setOnboardingDone(true)}
+          onSignOut={() => {
+            void logout(true);
+          }}
+        />
+        {!loading && !!error && !auth_error && (
           <Pressable
             accessibilityRole="button"
             onPress={() => {
@@ -205,6 +212,27 @@ function Home({ children }: PropsWithChildren) {
                     })}
                   </View>
                 </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Open GPS settings"
+                  disabled={blocked}
+                  onPress={() => {
+                    setAccount(false);
+                    router.push('/(main)/gps-settings');
+                  }}
+                  style={[
+                    styles.button,
+                    {
+                      backgroundColor: tokens.colors.surface_subtle,
+                      borderWidth: 1.5,
+                      borderColor: tokens.colors.border,
+                    },
+                    blocked && { opacity: 0.5 },
+                  ]}>
+                  <Text style={[styles.button_text, { color: tokens.colors.text_primary }]}>
+                    GPS settings
+                  </Text>
+                </Pressable>
                 <ReplayTutorialButton blocked={blocked} onOpen={() => setAccount(false)} />
                 {!!message && (
                   <Text accessibilityRole="alert" style={[styles.copy, { color: tokens.colors.destructive }]}>

@@ -9,6 +9,10 @@ export interface UserReferenceData {
   first_trip_tutorial_completed_at?: string;
   map_tools_tutorial_completed?: boolean;
   map_tools_tutorial_completed_at?: string;
+  announced_update_2026_12_29?: boolean;
+  announced_update_2026_12_29_at?: string;
+  popup_update_2026_12_29?: boolean;
+  popup_update_2026_12_29_at?: string;
   [key: string]: unknown;
 }
 
@@ -181,5 +185,32 @@ export async function markMapToolsTutorialCompleted(user_id: string): Promise<Us
   } catch (error: unknown) {
     console.warn('Unable to sync map tools tutorial completion to user_references:', error);
     return { map_tools_tutorial_completed: true };
+  }
+}
+
+export async function hasUserReferenceFlag(user_id: string, key: string): Promise<boolean> {
+  if (!user_id || !key) return false;
+  const reference = await getUserReference(user_id);
+  if (reference[key] === true) {
+    return true;
+  }
+  return readLocalTutorialFlag(user_id, key);
+}
+
+export async function markUserReferenceFlag(
+  user_id: string,
+  key: string,
+): Promise<UserReferenceData> {
+  if (!user_id || !key) return {};
+  await writeLocalTutorialFlag(user_id, true, key);
+  const timestamp = new Date().toISOString();
+  try {
+    return await mergeUserReference(user_id, {
+      [key]: true,
+      [`${key}_at`]: timestamp,
+    });
+  } catch (error: unknown) {
+    console.warn(`Unable to sync reference flag "${key}" to user_references:`, error);
+    return { [key]: true, [`${key}_at`]: timestamp };
   }
 }

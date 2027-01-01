@@ -119,6 +119,7 @@ function getHighlightBox(
     case 'tools_summary_button':
     case 'tools_tracking_button':
     case 'tools_route_line_button':
+    case 'tools_map_style_button':
     case 'tools_theme_button':
       // tools_menu sits right:60 inside map_tools (right:18, top:insets.top+138) with 10px padding + 1px border.
       // Each 46x46 circular button is spaced by 10px gap (56px stride); step_index matches slot order.

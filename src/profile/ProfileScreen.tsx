@@ -17,9 +17,10 @@ interface ProfileScreenProps extends PropsWithChildren {
   onBusyChange?: (busy: boolean) => void;
   onboarding?: boolean;
   onComplete?: () => void;
+  onSignOut?: () => void;
 }
 
-export function ProfileScreen({ disabled = false, onBusyChange, children, onboarding = false, onComplete }: ProfileScreenProps) {
+export function ProfileScreen({ disabled = false, onBusyChange, children, onboarding = false, onComplete, onSignOut }: ProfileScreenProps) {
   const local_profile = useProfile();
   const completion = useRef(onComplete);
   useEffect(() => { completion.current = onComplete; }, [onComplete]);
@@ -28,6 +29,7 @@ export function ProfileScreen({ disabled = false, onBusyChange, children, onboar
   const profile = local_profile.profile;
   const loading = local_profile.loading;
   const load_error = local_profile.error;
+  const is_auth_error = local_profile.auth_error;
   const [username_draft, setUsername] = useState<string | null>(null);
   const [name_draft, setDisplayName] = useState<string | null>(null);
   const username = username_draft ?? profile?.username ?? '';
@@ -166,7 +168,16 @@ export function ProfileScreen({ disabled = false, onBusyChange, children, onboar
     <GlobeBackdrop expanded />
     <CenteredDialog>
       {loading ? <><ActivityIndicator color={tokens.colors.accent} /><Text style={[onboarding_styles.copy, { color: tokens.colors.text_muted }]}>Getting your profile…</Text></>
-        : load_error ? <><Text accessibilityRole="alert" style={[onboarding_styles.copy, { color: tokens.colors.destructive }]}>{load_error}</Text><PrimaryButton label="Retry profile" onPress={retryProfile} /></>
+        : load_error ? (
+          <>
+            <Text accessibilityRole="alert" style={[onboarding_styles.copy, { color: tokens.colors.destructive }]}>{load_error}</Text>
+            {is_auth_error && onSignOut ? (
+              <PrimaryButton label="Sign in again" onPress={onSignOut} />
+            ) : (
+              <PrimaryButton label="Retry profile" onPress={retryProfile} />
+            )}
+          </>
+        )
         : !profile ? <>
           <Text style={[onboarding_styles.kicker, { color: tokens.colors.text_muted }]}>STEP 1 OF 2</Text>
           <Text accessibilityRole="header" style={[onboarding_styles.title, { color: tokens.colors.text_primary }]}>Pick your name</Text>

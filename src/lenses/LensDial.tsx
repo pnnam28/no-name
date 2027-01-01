@@ -25,15 +25,105 @@ import type {
   LensParams,
 } from './lens-types';
 
+function LensPresetIcon({ id, ring_color }: { id: CameraLensId; ring_color: string }) {
+  if (id === 'fisheye') {
+    return (
+      <View style={[icon_styles.circle_wrap, { backgroundColor: '#2A1D18' }]}>
+        <View style={[icon_styles.fisheye_ring, { borderColor: ring_color }]} />
+        <View style={[icon_styles.fisheye_core, { backgroundColor: ring_color }]} />
+      </View>
+    );
+  }
+  if (id === 'fisheye_circle') {
+    return (
+      <View style={[icon_styles.circle_wrap, { backgroundColor: '#0E0D0C' }]}>
+        <View style={[icon_styles.peephole, { borderColor: '#6C726D' }]} />
+      </View>
+    );
+  }
+  if (id === 'tokyo90s') {
+    return (
+      <View style={[icon_styles.circle_wrap, { backgroundColor: '#132624' }]}>
+        <View style={[icon_styles.neon_outer, { borderColor: ring_color }]} />
+        <View style={[icon_styles.neon_dot, { backgroundColor: '#FF9E64' }]} />
+      </View>
+    );
+  }
+  if (id === 'retro') {
+    return (
+      <View style={[icon_styles.circle_wrap, { backgroundColor: '#2C1F16' }]}>
+        <View style={[icon_styles.strip, { backgroundColor: ring_color }]} />
+        <View style={[icon_styles.strip_thin, { backgroundColor: '#F3C98B' }]} />
+      </View>
+    );
+  }
+  if (id === 'disposable') {
+    return (
+      <View style={[icon_styles.circle_wrap, { backgroundColor: '#1E2A1C' }]}>
+        <View style={[icon_styles.disp_band, { backgroundColor: ring_color }]} />
+        <View style={[icon_styles.disp_flash, { backgroundColor: '#F4CE72' }]} />
+      </View>
+    );
+  }
+  if (id === 'promist') {
+    return (
+      <View style={[icon_styles.circle_wrap, { backgroundColor: '#2A2218' }]}>
+        <View style={[icon_styles.glow_outer, { backgroundColor: 'rgba(229,178,107,0.38)' }]} />
+        <View style={[icon_styles.glow_core, { backgroundColor: '#FFF3D4' }]} />
+      </View>
+    );
+  }
+  if (id === 'ccd') {
+    return (
+      <View style={[icon_styles.circle_wrap, { backgroundColor: '#16242C' }]}>
+        <View style={icon_styles.pixel_grid}>
+          <View style={[icon_styles.pixel_cell, { backgroundColor: '#5C8EA8' }]} />
+          <View style={[icon_styles.pixel_cell, { backgroundColor: '#A9D6E5' }]} />
+          <View style={[icon_styles.pixel_cell, { backgroundColor: '#A9D6E5' }]} />
+          <View style={[icon_styles.pixel_cell, { backgroundColor: '#4A7388' }]} />
+        </View>
+      </View>
+    );
+  }
+  if (id === 'prism') {
+    return (
+      <View style={[icon_styles.circle_wrap, { backgroundColor: '#241920' }]}>
+        <View style={[icon_styles.prism_dot, { backgroundColor: '#5CB8EB', left: 10 }]} />
+        <View style={[icon_styles.prism_dot, { backgroundColor: '#E66F9A', right: 10 }]} />
+      </View>
+    );
+  }
+  if (id === 'instant') {
+    return (
+      <View style={[icon_styles.circle_wrap, { backgroundColor: '#26211D' }]}>
+        <View style={icon_styles.polaroid_mini}>
+          <View style={icon_styles.polaroid_window} />
+        </View>
+      </View>
+    );
+  }
+  // Standard / clean
+  return (
+    <View style={[icon_styles.circle_wrap, { backgroundColor: '#23201D' }]}>
+      <View style={[icon_styles.clean_ring, { borderColor: ring_color }]}>
+        <View style={icon_styles.clean_glint} />
+      </View>
+    </View>
+  );
+}
+
 interface LensDialProps {
   selected_id: CameraLensId;
   params: LensParams;
   instant_sticker?: InstantStickerId;
+  instant_sticker_2?: InstantStickerId;
+  active_sticker_slot?: 1 | 2;
   custom_stickers?: readonly InstantStickerOption[];
   disabled?: boolean;
   onSelectLens: (lens_id: CameraLensId) => void;
   onChangePrimaryPercent: (percent: number) => void;
   onSelectSticker?: (sticker_id: InstantStickerId) => void;
+  onSelectStickerSlot?: (slot: 1 | 2) => void;
   onPressAddSticker?: () => void;
   onDeleteCustomSticker?: (sticker_id: string) => void;
 }
@@ -42,14 +132,20 @@ export function LensDial({
   selected_id,
   params,
   instant_sticker = 'none',
+  instant_sticker_2 = 'none',
+  active_sticker_slot = 1,
   custom_stickers = [],
   disabled = false,
   onSelectLens,
   onChangePrimaryPercent,
   onSelectSticker,
+  onSelectStickerSlot,
   onPressAddSticker,
   onDeleteCustomSticker,
 }: LensDialProps) {
+  const active_slot_sticker = active_sticker_slot === 2 ? instant_sticker_2 : instant_sticker;
+  const selected_sticker_count =
+    (instant_sticker !== 'none' ? 1 : 0) + (instant_sticker_2 !== 'none' ? 1 : 0);
   const tokens = useThemeTokens();
   const styles = useMemo(() => createStyles(tokens), [tokens]);
   const preset = useMemo(() => getLensPreset(selected_id), [selected_id]);
@@ -148,16 +244,7 @@ export function LensDial({
                   selected && styles.lens_ring_active,
                 ]}
               >
-                <View
-                  style={[
-                    styles.lens_rim,
-                    { backgroundColor: item.ring_color },
-                  ]}
-                >
-                  <View style={styles.lens_glass}>
-                    <View style={styles.lens_glint} />
-                  </View>
-                </View>
+                <LensPresetIcon id={item.id} ring_color={item.ring_color} />
               </View>
               <Text
                 numberOfLines={1}
@@ -171,10 +258,42 @@ export function LensDial({
         })}
       </ScrollView>
 
-      {selected_id === 'instant' && onSelectSticker && (
+      {onSelectSticker && (
         <View style={styles.sticker_section}>
           <View style={styles.sticker_header}>
-            <Text style={styles.sticker_heading}>Sticker</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text style={styles.sticker_heading}>Stickers ({selected_sticker_count}/2)</Text>
+              {onSelectStickerSlot && (
+                <View style={{ flexDirection: 'row', gap: 4 }}>
+                  {([1, 2] as const).map((slot) => {
+                    const active = active_sticker_slot === slot;
+                    const filled = slot === 1 ? instant_sticker !== 'none' : instant_sticker_2 !== 'none';
+                    return (
+                      <Pressable
+                        key={slot}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                        onPress={() => onSelectStickerSlot(slot)}
+                        style={[
+                          icon_styles.slot_pill,
+                          {
+                            borderColor: active ? tokens.colors.accent : tokens.colors.border,
+                            backgroundColor: active ? tokens.colors.accent : tokens.colors.surface_subtle,
+                          },
+                        ]}>
+                        <Text
+                          style={[
+                            icon_styles.slot_text,
+                            { color: active ? tokens.colors.accent_ink : tokens.colors.text_primary },
+                          ]}>
+                          #{slot}{filled ? ' •' : ''}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
+            </View>
             {custom_stickers.length > 0 && onDeleteCustomSticker && (
               <Text style={styles.sticker_hint}>Hold custom to delete</Text>
             )}
@@ -185,7 +304,7 @@ export function LensDial({
             contentContainerStyle={styles.sticker_row}
           >
             {instant_sticker_options.map((sticker) => {
-              const selected = sticker.id === instant_sticker;
+              const selected = sticker.id === active_slot_sticker;
               return (
                 <Pressable
                   key={sticker.id}
@@ -215,7 +334,7 @@ export function LensDial({
             })}
 
             {custom_stickers.map((sticker) => {
-              const selected = sticker.id === instant_sticker;
+              const selected = sticker.id === active_slot_sticker;
               return (
                 <Pressable
                   key={sticker.id}
@@ -486,3 +605,143 @@ function createStyles(tokens: ThemeTokens) {
     },
   });
 }
+
+const icon_styles = StyleSheet.create({
+  circle_wrap: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  clean_ring: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2.5,
+    alignItems: 'flex-start',
+    justifyContent: 'flex-start',
+    padding: 3,
+  },
+  clean_glint: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255,255,255,0.6)',
+  },
+  fisheye_ring: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fisheye_core: {
+    position: 'absolute',
+    width: 11,
+    height: 11,
+    borderRadius: 5.5,
+  },
+  peephole: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: 2.5,
+    backgroundColor: '#2B312E',
+  },
+  neon_outer: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: 3,
+  },
+  neon_dot: {
+    position: 'absolute',
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    right: 8,
+    bottom: 9,
+  },
+  strip: {
+    width: 26,
+    height: 8,
+    borderRadius: 4,
+  },
+  strip_thin: {
+    width: 18,
+    height: 4,
+    borderRadius: 2,
+    marginTop: 4,
+  },
+  disp_band: {
+    width: 30,
+    height: 10,
+    borderRadius: 3,
+  },
+  disp_flash: {
+    position: 'absolute',
+    top: 7,
+    right: 9,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+  },
+  glow_outer: {
+    position: 'absolute',
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+  },
+  glow_core: {
+    width: 11,
+    height: 11,
+    borderRadius: 5.5,
+  },
+  pixel_grid: {
+    width: 18,
+    height: 18,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 2,
+  },
+  pixel_cell: {
+    width: 8,
+    height: 8,
+    borderRadius: 2,
+  },
+  prism_dot: {
+    position: 'absolute',
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    opacity: 0.85,
+  },
+  polaroid_mini: {
+    width: 20,
+    height: 24,
+    borderRadius: 3,
+    backgroundColor: '#F5EFE6',
+    padding: 2.5,
+    paddingBottom: 6,
+    transform: [{ rotate: '-6deg' }],
+  },
+  polaroid_window: {
+    flex: 1,
+    borderRadius: 1.5,
+    backgroundColor: '#8B7968',
+  },
+  slot_pill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  slot_text: {
+    fontFamily: 'Nunito',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+});

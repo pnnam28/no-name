@@ -1,0 +1,7 @@
+{
+  "name": "motion-activity",
+  "version": "1.0.0",
+  "description": "Low-power Motion Activity (CMMotionActivityManager / ActivityRecognitionClient) and iOS Significant Location Changes.",
+  "main": "index.ts",
+  "private": true
+}

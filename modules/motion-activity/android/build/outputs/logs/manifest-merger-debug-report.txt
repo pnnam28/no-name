@@ -1,0 +1,28 @@
+-- Merging decision tree log ---
+manifest
+ADDED from /home/annguyen/no-name/modules/motion-activity/android/src/main/AndroidManifest.xml:1:1-5:12
+INJECTED from /home/annguyen/no-name/modules/motion-activity/android/src/main/AndroidManifest.xml:1:1-5:12
+	package
+		INJECTED from /home/annguyen/no-name/modules/motion-activity/android/src/main/AndroidManifest.xml
+	xmlns:android
+		ADDED from /home/annguyen/no-name/modules/motion-activity/android/src/main/AndroidManifest.xml:1:11-69
+uses-permission#android.permission.ACTIVITY_RECOGNITION
+ADDED from /home/annguyen/no-name/modules/motion-activity/android/src/main/AndroidManifest.xml:2:3-77
+	android:name
+		ADDED from /home/annguyen/no-name/modules/motion-activity/android/src/main/AndroidManifest.xml:2:20-74
+uses-permission#android.permission.ACCESS_COARSE_LOCATION
+ADDED from /home/annguyen/no-name/modules/motion-activity/android/src/main/AndroidManifest.xml:3:3-79
+	android:name
+		ADDED from /home/annguyen/no-name/modules/motion-activity/android/src/main/AndroidManifest.xml:3:20-76
+uses-permission#android.permission.ACCESS_FINE_LOCATION
+ADDED from /home/annguyen/no-name/modules/motion-activity/android/src/main/AndroidManifest.xml:4:3-77
+	android:name
+		ADDED from /home/annguyen/no-name/modules/motion-activity/android/src/main/AndroidManifest.xml:4:20-74
+uses-sdk
+INJECTED from /home/annguyen/no-name/modules/motion-activity/android/src/main/AndroidManifest.xml reason: use-sdk injection requested
+INJECTED from /home/annguyen/no-name/modules/motion-activity/android/src/main/AndroidManifest.xml
+INJECTED from /home/annguyen/no-name/modules/motion-activity/android/src/main/AndroidManifest.xml
+	android:targetSdkVersion
+		INJECTED from /home/annguyen/no-name/modules/motion-activity/android/src/main/AndroidManifest.xml
+	android:minSdkVersion
+		INJECTED from /home/annguyen/no-name/modules/motion-activity/android/src/main/AndroidManifest.xml

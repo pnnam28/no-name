@@ -290,6 +290,32 @@ export class TripRepository {
             await tx.runAsync('DELETE FROM outbox WHERE scope=? AND entity_type=? AND entity_id=?', this.scope, 'friend_request', id);
         });
     }
+    async addAnnouncementNotice(input: { id: string; title: string; body: string; created_at?: string }): Promise<boolean> {
+        const existing = await this.db.getFirstAsync<{ id: string }>('SELECT id FROM notices WHERE scope=? AND id=?', this.scope, input.id);
+        if (existing) {
+            return false;
+        }
+        await this.write(tx => tx.runAsync(
+            'INSERT OR IGNORE INTO notices(scope,id,title,body,trip_id,created_at) VALUES(?,?,?,?,NULL,?)',
+            this.scope,
+            input.id,
+            input.title,
+            input.body,
+            input.created_at ?? this.now(),
+        ));
+        return true;
+    }
+    async addRealtimeNotice(input: { id: string; title: string; body: string; trip_id?: string | null; created_at?: string }): Promise<void> {
+        await this.write(tx => tx.runAsync(
+            'INSERT OR IGNORE INTO notices(scope,id,title,body,trip_id,created_at) VALUES(?,?,?,?,?,?)',
+            this.scope,
+            input.id,
+            input.title,
+            input.body,
+            input.trip_id ?? null,
+            input.created_at ?? this.now(),
+        ));
+    }
     markRead(id?: string) { return this.write(tx => id ? tx.runAsync('UPDATE notices SET read_at=? WHERE scope=? AND id=?', this.now(), this.scope, id) : tx.runAsync('UPDATE notices SET read_at=? WHERE scope=? AND read_at IS NULL', this.now(), this.scope)); }
     rememberPicker(draft: PhotoDraft) { return this.write(tx => tx.runAsync('INSERT INTO photo_drafts(scope,trip_id,memory_id,source,caption) VALUES(?,?,?,?,?) ON CONFLICT(scope) DO UPDATE SET trip_id=excluded.trip_id,memory_id=excluded.memory_id,source=excluded.source,caption=excluded.caption', this.scope, draft.trip_id, draft.memory_id, draft.source, draft.caption)); }
     getPickerDraft() { return this.db.getFirstAsync<PhotoDraft>('SELECT * FROM photo_drafts WHERE scope=?', this.scope); }

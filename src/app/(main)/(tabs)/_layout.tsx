@@ -1,68 +1,39 @@
 import { Tabs } from 'expo-router';
+import { Image } from 'expo-image';
 import type { ComponentRef, Ref } from 'react';
-import { View, type ColorValue } from 'react-native';
+import { View } from 'react-native';
 import { MotionPressable } from '@/features/MotionPressable';
 import { useThemeTokens } from '@/hooks/use-theme';
 
-function TabIcon({ kind, color }: { kind: 'map' | 'camera' | 'trips'; color: ColorValue }) {
+const tab_icons = {
+  map: require('../../../../assets/images/clay/map-spot.png'),
+  camera: require('../../../../assets/images/clay/camera-spot.png'),
+  trips: require('../../../../assets/images/clay/journal-spot.png'),
+} as const;
+
+function TabIcon({
+  kind,
+  focused,
+}: {
+  kind: 'map' | 'camera' | 'trips';
+  focused: boolean;
+}) {
   return (
-    <View accessible={false} style={{ width: 22, height: 22, alignItems: 'center', justifyContent: 'center' }}>
-      {kind === 'map' ? (
-        <View style={{ flexDirection: 'row' }}>
-          {[0, 1, 2].map((index) => (
-            <View
-              key={index}
-              style={{
-                width: 6,
-                height: 15,
-                borderWidth: 1.7,
-                borderColor: color,
-                borderRadius: 1.5,
-                transform: [{ skewY: index === 1 ? '16deg' : '-16deg' }],
-              }}
-            />
-          ))}
-        </View>
-      ) : kind === 'camera' ? (
-        <View
-          style={{
-            width: 20,
-            height: 15,
-            borderWidth: 1.8,
-            borderColor: color,
-            borderRadius: 5,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}>
-          <View
-            style={{
-              position: 'absolute',
-              top: -4,
-              width: 8,
-              height: 4,
-              borderWidth: 1.6,
-              borderColor: color,
-              borderBottomWidth: 0,
-              borderTopLeftRadius: 2.5,
-              borderTopRightRadius: 2.5,
-            }}
-          />
-          <View style={{ width: 7, height: 7, borderRadius: 3.5, borderWidth: 1.6, borderColor: color }} />
-        </View>
-      ) : (
-        <View
-          style={{
-            width: 16,
-            height: 18,
-            borderWidth: 1.8,
-            borderColor: color,
-            borderRadius: 4,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}>
-          <View style={{ position: 'absolute', right: 4, top: 0, bottom: 0, width: 1.6, backgroundColor: color }} />
-        </View>
-      )}
+    <View
+      accessible={false}
+      style={{
+        width: 28,
+        height: 28,
+        alignItems: 'center',
+        justifyContent: 'center',
+        opacity: focused ? 1 : 0.55,
+        transform: [{ scale: focused ? 1.08 : 0.95 }],
+      }}>
+      <Image
+        source={tab_icons[kind]}
+        contentFit="contain"
+        style={{ width: 26, height: 26 }}
+      />
     </View>
   );
 }
@@ -104,21 +75,21 @@ export default function MainTabs() {
         name="index"
         options={{
           title: 'Map',
-          tabBarIcon: ({ color }) => <TabIcon kind="map" color={color ?? tokens.colors.text_muted} />,
+          tabBarIcon: ({ focused }) => <TabIcon kind="map" focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="camera"
         options={{
           title: 'Camera',
-          tabBarIcon: ({ color }) => <TabIcon kind="camera" color={color ?? tokens.colors.text_muted} />,
+          tabBarIcon: ({ focused }) => <TabIcon kind="camera" focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="trips"
         options={{
           title: 'Trips',
-          tabBarIcon: ({ color }) => <TabIcon kind="trips" color={color ?? tokens.colors.text_muted} />,
+          tabBarIcon: ({ focused }) => <TabIcon kind="trips" focused={focused} />,
         }}
       />
       {/*<Tabs.Screen name="friends" options={{ title: 'Friends', tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 22 }}>👥</Text> }}/>*/}

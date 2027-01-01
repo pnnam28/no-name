@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Camera, MapView, MarkerView } from '@rnmapbox/maps';
-import { map_style_url, mapbox_public_token } from '@/map/map.config';
+import { useThemeTokens } from '@/hooks/use-theme';
+import { mapbox_public_token, resolveMapStyleUrl } from '@/map/map.config';
+import { useMapStyle } from '@/map/map-style.store';
 import { MemoryPin } from '@/map/MemoryPin';
 import { MemoryBatchModal } from '@/map/MemoryBatchModal';
 import {
@@ -22,6 +24,9 @@ export default function TripMap({
   scope: string;
   onMemory: (id: string) => void;
 }) {
+  const tokens = useThemeTokens();
+  const { map_style_id } = useMapStyle();
+  const active_style_url = resolveMapStyleUrl(map_style_id, tokens.is_dark);
   const [map_zoom, setMapZoom] = useState(13);
   const [batch_items, setBatchItems] = useState<MapMemoryPoint[] | null>(null);
 
@@ -54,7 +59,7 @@ export default function TripMap({
     <View style={styles.container}>
       <MapView
         style={styles.map}
-        styleURL={map_style_url}
+        styleURL={active_style_url}
         surfaceView={false}
         logoEnabled
         attributionEnabled

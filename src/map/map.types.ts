@@ -1,4 +1,5 @@
 import type { RouteLineStyle } from './route-line-style';
+import type { PredictedMotionState } from './track-filter';
 
 export interface MapMemoryPoint {
   id: string;
@@ -33,4 +34,5 @@ export interface MapViewportProps {
   route_replay_key?: number;
   tracked_coordinates?: [number, number][];
   route_leg_icons?: RouteLegIcon[];
+  predicted_state?: PredictedMotionState;
 }

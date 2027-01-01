@@ -19,7 +19,7 @@ function cacheIdentity(access_token: string | null): string | null {
 }
 interface ProfileContextValue {
   profile: Profile | null; avatar_uri: string | null; loading: boolean; error: string;
-  notice: string; cached: boolean; reload: () => Promise<void>;
+  auth_error: boolean; notice: string; cached: boolean; reload: () => Promise<void>;
   updateProfile: (profile: Profile) => void;
   saveConfirmedAvatar: (uri: string) => Promise<void>;
   clearCache: () => void;
@@ -41,6 +41,7 @@ export function ProfileProvider({ children }: PropsWithChildren) {
   });
   const [loading, setLoading] = useState(!profile);
   const [error, setError] = useState('');
+  const [auth_error, setAuthError] = useState(false);
   const [notice, setNotice] = useState('');
   const [cached, setCached] = useState(!!profile);
   const active = useRef(true);
@@ -57,6 +58,7 @@ export function ProfileProvider({ children }: PropsWithChildren) {
     profile_ref.current = next_profile;
     setProfile(next_profile);
     setError('');
+    setAuthError(false);
     try { saveProfileCache(next_profile); setCached(true); setNotice(''); }
     catch { setCached(false); setNotice('Profile updated, but could not be saved on this phone.'); }
   }
@@ -73,6 +75,7 @@ export function ProfileProvider({ children }: PropsWithChildren) {
     const request_id = ++request_number.current;
     const revision = avatar_revision.current;
     setError('');
+    setAuthError(false);
     if (!profile_ref.current) setLoading(true);
     try {
       let id = current_id.current;
@@ -100,7 +103,15 @@ export function ProfileProvider({ children }: PropsWithChildren) {
         if (current_id.current) { try { clearProfileCache(current_id.current); } catch { /* Retry on next load. */ } }
         profile_ref.current = null; setProfile(null); setAvatarUri(null); setCached(false);
       } else if (profile_ref.current) setNotice('Showing your saved profile. Could not refresh from the server.');
-      else setError(profileErrorMessage(failure));
+      else {
+        const is_auth_failure =
+          failure instanceof ApiError &&
+          ['REFRESH_REJECTED', 'NO_REFRESH_TOKEN', 'AUTH_RETRY_LIMIT', 'AUTH_REQUIRED'].includes(
+            failure.code ?? '',
+          );
+        setAuthError(is_auth_failure);
+        setError(profileErrorMessage(failure));
+      }
     } finally { if (active.current && request_id === request_number.current) setLoading(false); }
   }
   useEffect(() => {
@@ -116,5 +127,5 @@ export function ProfileProvider({ children }: PropsWithChildren) {
     if (user_id) clearProfileCache(user_id);
     setCached(false); setAvatarUri(null);
   }
-  return <profile_context.Provider value={{ profile, avatar_uri, loading, error, notice, cached, reload, updateProfile, saveConfirmedAvatar, clearCache }}>{children}</profile_context.Provider>;
+  return <profile_context.Provider value={{ profile, avatar_uri, loading, error, auth_error, notice, cached, reload, updateProfile, saveConfirmedAvatar, clearCache }}>{children}</profile_context.Provider>;
 }

@@ -63,6 +63,9 @@ import {
 import { StickerMakerModal, useCustomStickers } from '@/stickers';
 import { Button, Feedback, Field, Page, useUiStyles } from '@/features/ui';
 import { TripDateTimeField } from './TripDateTimeField';
+import { decodeLatLngToPlace } from '@/map/reverse-geocode';
+const filter_icon = require('../../assets/images/clay/tools/filter.png');
+
 export default function MemoryEditorScreen() {
     const tokens = useThemeTokens();
     const { styles: ui } = useUiStyles();
@@ -76,7 +79,7 @@ export default function MemoryEditorScreen() {
     const { profile } = useProfile();
     const owner_id = profile?.id || repo.user_id;
     const [new_id] = useState(() => randomUUID());
-    const [source_menu, setSourceMenu] = useState<'library' | 'camera' | null>(null);
+    const [source_menu, setSourceMenu] = useState<'library' | 'camera' | null>(memory_id ? null : 'library');
     const [trip_name, setTripName] = useState('');
     const [uri, setUri] = useState<string | null>(null);
     const [existing_file, setExistingFile] = useState<string | null>(null);
@@ -89,6 +92,8 @@ export default function MemoryEditorScreen() {
         latitude: number;
         longitude: number;
     } | null>(null);
+    const [location_name, setLocationName] = useState<string | null>(null);
+    const [geocoding_location, setGeocodingLocation] = useState(false);
     const [busy, setBusy] = useState(false);
     const [loading, setLoading] = useState(true);
     const [card_point, setCardPoint] = useState<{ latitude: number; longitude: number } | null>(null);
@@ -106,6 +111,9 @@ export default function MemoryEditorScreen() {
     const [lens_params, setLensParams] = useState<LensParams>(() => cloneLensParams(clean_lens_params));
     const [instant_sticker, setInstantSticker] = useState<InstantStickerId>(default_instant_sticker_id);
     const [sticker_placement, setStickerPlacement] = useState<StickerPlacement | null>(null);
+    const [instant_sticker_2, setInstantSticker2] = useState<InstantStickerId>(default_instant_sticker_id);
+    const [sticker_placement_2, setStickerPlacement2] = useState<StickerPlacement | null>(null);
+    const [active_sticker_slot, setActiveStickerSlot] = useState<1 | 2>(1);
     const [editing_lens, setEditingLens] = useState(false);
     const [lens_dirty, setLensDirty] = useState(false);
     const [comparing, setComparing] = useState(false);
@@ -138,6 +146,9 @@ export default function MemoryEditorScreen() {
         setLensParams(cloneLensParams(clean_lens_params));
         setInstantSticker(default_instant_sticker_id);
         setStickerPlacement(null);
+        setInstantSticker2(default_instant_sticker_id);
+        setStickerPlacement2(null);
+        setActiveStickerSlot(1);
         setEditingLens(false);
         setLensDirty(false);
         setComparing(false);
@@ -160,16 +171,31 @@ export default function MemoryEditorScreen() {
         [lens_id],
     );
 
-    const handleSelectSticker = useCallback((next_sticker_id: InstantStickerId) => {
-        setInstantSticker(next_sticker_id);
-        if (next_sticker_id === 'none') {
-            setStickerPlacement(null);
-        }
-        setLensDirty(true);
-    }, []);
+    const handleSelectSticker = useCallback(
+        (next_sticker_id: InstantStickerId) => {
+            if (active_sticker_slot === 2) {
+                setInstantSticker2(next_sticker_id);
+                if (next_sticker_id === 'none') {
+                    setStickerPlacement2(null);
+                }
+            } else {
+                setInstantSticker(next_sticker_id);
+                if (next_sticker_id === 'none') {
+                    setStickerPlacement(null);
+                }
+            }
+            setLensDirty(true);
+        },
+        [active_sticker_slot],
+    );
 
     const handleStickerPlacementChange = useCallback((next_placement: StickerPlacement) => {
         setStickerPlacement(next_placement);
+        setLensDirty(true);
+    }, []);
+
+    const handleStickerPlacement2Change = useCallback((next_placement: StickerPlacement) => {
+        setStickerPlacement2(next_placement);
         setLensDirty(true);
     }, []);
 
@@ -186,6 +212,14 @@ export default function MemoryEditorScreen() {
                 }
                 return current;
             });
+            setInstantSticker2((current) => {
+                if (current === sticker_id) {
+                    setStickerPlacement2(null);
+                    setLensDirty(true);
+                    return default_instant_sticker_id;
+                }
+                return current;
+            });
         },
         [deleteCustomSticker],
     );
@@ -195,6 +229,9 @@ export default function MemoryEditorScreen() {
         setLensParams(cloneLensParams(clean_lens_params));
         setInstantSticker(default_instant_sticker_id);
         setStickerPlacement(null);
+        setInstantSticker2(default_instant_sticker_id);
+        setStickerPlacement2(null);
+        setActiveStickerSlot(1);
         setLensDirty(true);
         setEditingLens(false);
         setComparing(false);
@@ -244,6 +281,21 @@ export default function MemoryEditorScreen() {
                                 : null;
                         setCardPoint(loaded_point);
                         setPoint(loaded_point);
+                        const saved_location_name =
+                            typeof card.meta_data.location_name === 'string' && card.meta_data.location_name.trim()
+                                ? card.meta_data.location_name.trim()
+                                : null;
+                        setLocationName(saved_location_name);
+                        if (loaded_point && !saved_location_name) {
+                            setGeocodingLocation(true);
+                            void decodeLatLngToPlace(loaded_point)
+                                .then((decoded) => {
+                                    if (active && decoded) setLocationName(decoded);
+                                })
+                                .finally(() => {
+                                    if (active) setGeocodingLocation(false);
+                                });
+                        }
 
                         const raw_original = card.meta_data.original_local_file_name ?? null;
                         const resolved_original_uri = originalMediaUri(repo.scope, raw_original);
@@ -261,13 +313,23 @@ export default function MemoryEditorScreen() {
                                 : cloneLensParams(clean_lens_params),
                         );
                         setInstantSticker(
-                            has_saved_lens && typeof card.meta_data.instant_sticker === 'string'
+                            typeof card.meta_data.instant_sticker === 'string'
                                 ? card.meta_data.instant_sticker
                                 : default_instant_sticker_id,
                         );
                         setStickerPlacement(
-                            has_saved_lens && isValidStickerPlacement(card.meta_data.instant_sticker_placement)
+                            isValidStickerPlacement(card.meta_data.instant_sticker_placement)
                                 ? card.meta_data.instant_sticker_placement
+                                : null,
+                        );
+                        setInstantSticker2(
+                            typeof card.meta_data.instant_sticker_2 === 'string'
+                                ? card.meta_data.instant_sticker_2
+                                : default_instant_sticker_id,
+                        );
+                        setStickerPlacement2(
+                            isValidStickerPlacement(card.meta_data.instant_sticker_placement_2)
+                                ? card.meta_data.instant_sticker_placement_2
                                 : null,
                         );
                         setLensDirty(false);
@@ -322,7 +384,24 @@ export default function MemoryEditorScreen() {
                 setSource(next_source);
                 setIsVideo(media_type === 'videos' || asset.type === 'video');
                 setCapturedAt(current => card_captured_at ?? current ?? (next_source === 'camera' ? new Date().toISOString() : null));
-                setPoint(current => card_point ?? extractAssetLocation(asset) ?? current);
+                const extracted_point = extractAssetLocation(asset);
+                const next_point = card_point ?? extracted_point;
+                setPoint(current => next_point ?? current);
+                if (next_point) {
+                    setLocationName(null);
+                    setGeocodingLocation(true);
+                    void decodeLatLngToPlace(next_point)
+                        .then((decoded) => {
+                            if (mounted.current && decoded) {
+                                setLocationName(decoded);
+                            }
+                        })
+                        .finally(() => {
+                            if (mounted.current) {
+                                setGeocodingLocation(false);
+                            }
+                        });
+                }
                 resetLensState();
             }
             else
@@ -365,8 +444,17 @@ export default function MemoryEditorScreen() {
                 throw new Error('Location access is off. You can still save this photo without a location.');
             }
             const value = await Promise.race([Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }), new Promise<never>((_, reject) => setTimeout(() => reject(new Error('No location was received. You can still save without it.')), 12000))]);
-            if (mounted.current)
-                setPoint({ latitude: value.coords.latitude, longitude: value.coords.longitude });
+            if (mounted.current) {
+                const coords = { latitude: value.coords.latitude, longitude: value.coords.longitude };
+                setPoint(coords);
+                setLocationName(null);
+                setGeocodingLocation(true);
+                const decoded = await decodeLatLngToPlace(coords);
+                if (mounted.current) {
+                    setLocationName(decoded);
+                    setGeocodingLocation(false);
+                }
+            }
         }
         catch (failure) {
             if (mounted.current)
@@ -396,14 +484,21 @@ export default function MemoryEditorScreen() {
         try {
             assertStorage();
             let file_name = existing_file;
-            const current_is_clean = isCleanLens(lens_id, lens_params);
+            const has_stickers = instant_sticker !== 'none' || instant_sticker_2 !== 'none';
+            const current_is_clean = isCleanLens(lens_id, lens_params) && !has_stickers;
             let next_lens_id: CameraLensId | null = saved_lens_id;
             let next_lens_params: Record<string, number> | null = saved_lens_id ? { ...lens_params } : null;
             let next_instant_sticker: string | null =
-                saved_lens_id === 'instant' && instant_sticker !== 'none' ? instant_sticker : null;
+                instant_sticker !== 'none' ? instant_sticker : null;
             let next_instant_sticker_placement: StickerPlacement | null =
-                saved_lens_id === 'instant' && instant_sticker !== 'none' && isValidStickerPlacement(sticker_placement)
+                instant_sticker !== 'none' && isValidStickerPlacement(sticker_placement)
                     ? sticker_placement
+                    : null;
+            let next_instant_sticker_2: string | null =
+                instant_sticker_2 !== 'none' ? instant_sticker_2 : null;
+            let next_instant_sticker_placement_2: StickerPlacement | null =
+                instant_sticker_2 !== 'none' && isValidStickerPlacement(sticker_placement_2)
+                    ? sticker_placement_2
                     : null;
             let next_original_file_name: string | null = saved_original_file_name;
 
@@ -420,6 +515,8 @@ export default function MemoryEditorScreen() {
                     next_lens_params = null;
                     next_instant_sticker = null;
                     next_instant_sticker_placement = null;
+                    next_instant_sticker_2 = null;
+                    next_instant_sticker_placement_2 = null;
                     next_original_file_name = null;
                 } else {
                     let source_for_lens = raw_edit_source;
@@ -440,8 +537,12 @@ export default function MemoryEditorScreen() {
                     }
 
                     const resolved_sticker =
-                        lens_id === 'instant'
+                        instant_sticker !== 'none'
                             ? resolveInstantSticker(instant_sticker, custom_sticker_options)
+                            : null;
+                    const resolved_sticker_2 =
+                        instant_sticker_2 !== 'none'
+                            ? resolveInstantSticker(instant_sticker_2, custom_sticker_options)
                             : null;
                     const exported = await exportLensedPhoto({
                         source_uri: source_for_lens,
@@ -449,12 +550,14 @@ export default function MemoryEditorScreen() {
                         params: lens_params,
                         caption: caption.trim() || undefined,
                         trip_name: trip_name || undefined,
-                        instant_sticker: lens_id === 'instant' ? instant_sticker : undefined,
+                        instant_sticker: instant_sticker !== 'none' ? instant_sticker : undefined,
                         instant_sticker_source: resolved_sticker?.source,
                         instant_sticker_placement:
-                            lens_id === 'instant' && instant_sticker !== 'none'
-                                ? sticker_placement
-                                : undefined,
+                            instant_sticker !== 'none' ? sticker_placement : undefined,
+                        instant_sticker_2: instant_sticker_2 !== 'none' ? instant_sticker_2 : undefined,
+                        instant_sticker_2_source: resolved_sticker_2?.source,
+                        instant_sticker_placement_2:
+                            instant_sticker_2 !== 'none' ? sticker_placement_2 : undefined,
                         captured_at: card_captured_at ?? captured_at ?? undefined,
                     });
                     if (exported.is_temp) {
@@ -465,15 +568,15 @@ export default function MemoryEditorScreen() {
                     file_name = persisted.file_name;
                     next_lens_id = exported.lens_id;
                     next_lens_params = { ...lens_params };
-                    next_instant_sticker =
-                        exported.lens_id === 'instant' && instant_sticker !== 'none'
-                            ? instant_sticker
-                            : null;
+                    next_instant_sticker = instant_sticker !== 'none' ? instant_sticker : null;
                     next_instant_sticker_placement =
-                        exported.lens_id === 'instant' &&
-                        instant_sticker !== 'none' &&
-                        isValidStickerPlacement(sticker_placement)
+                        instant_sticker !== 'none' && isValidStickerPlacement(sticker_placement)
                             ? sticker_placement
+                            : null;
+                    next_instant_sticker_2 = instant_sticker_2 !== 'none' ? instant_sticker_2 : null;
+                    next_instant_sticker_placement_2 =
+                        instant_sticker_2 !== 'none' && isValidStickerPlacement(sticker_placement_2)
+                            ? sticker_placement_2
                             : null;
                 }
             }
@@ -491,10 +594,13 @@ export default function MemoryEditorScreen() {
                 ...(card_created_at ? { created_at: card_created_at } : {}),
                 latitude: point?.latitude ?? null,
                 longitude: point?.longitude ?? null,
+                location_name: point ? location_name : null,
                 lens_id: next_lens_id,
                 lens_params: next_lens_params,
                 instant_sticker: next_instant_sticker,
                 instant_sticker_placement: next_instant_sticker_placement,
+                instant_sticker_2: next_instant_sticker_2,
+                instant_sticker_placement_2: next_instant_sticker_placement_2,
                 original_local_file_name: next_original_file_name,
             };
             const mime_type = is_video || isVideoFile(file_name) ? 'video/mp4' as const : 'image/jpeg' as const;
@@ -621,8 +727,55 @@ export default function MemoryEditorScreen() {
 
     return <Page title={memory_id ? 'Edit memory' : 'New memory'} back footer={<Button title={memory_id ? 'Save changes' : 'Save to trip'} busyTitle="Saving…" busy={busy} disabled={loading || !uri} onPress={() => { void save(); }}/>}><Feedback text={message}/>
     <View style={ui.card}><Text style={ui.small}>Save to</Text><Text style={ui.title}>{trip_name || 'This trip'}</Text></View>
-    <View style={ui.row}><View style={{ flex: 1 }}><Button title="Photo library" secondary={source_menu !== 'library'} disabled={busy || loading} onPress={() => setSourceMenu(source_menu === 'library' ? null : 'library')}/></View><View style={{ flex: 1 }}><Button title="Camera" secondary={source_menu !== 'camera'} disabled={busy || loading} onPress={() => setSourceMenu(source_menu === 'camera' ? null : 'camera')}/></View></View>
-    {source_menu === 'library' && (<View style={ui.row}><View style={{ flex: 1 }}><Button title="Photo library" secondary disabled={busy || loading} onPress={() => { void selectMedia('library', 'images'); }}/></View><View style={{ flex: 1 }}><Button title="Video library" secondary disabled={busy || loading} onPress={() => { void selectMedia('library', 'videos'); }}/></View></View>)}
+    <View
+      accessibilityRole="tablist"
+      style={{
+        flexDirection: 'row',
+        gap: 4,
+        padding: 4,
+        borderRadius: tokens.radius.full,
+        backgroundColor: tokens.colors.surface_subtle,
+        borderWidth: 1,
+        borderColor: tokens.colors.border,
+      }}
+    >
+      {([
+        { key: 'library', label: 'Photo library' },
+        { key: 'camera', label: 'Camera' },
+      ] as const).map((option) => {
+        const active = source_menu === option.key;
+        return (
+          <Pressable
+            key={option.key}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active, disabled: busy || loading }}
+            disabled={busy || loading}
+            onPress={() => setSourceMenu(active ? null : option.key)}
+            style={{
+              flex: 1,
+              minHeight: 42,
+              borderRadius: tokens.radius.full,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: active ? tokens.colors.accent : 'transparent',
+              opacity: busy || loading ? 0.5 : 1,
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: 'Nunito',
+                fontSize: 14,
+                fontWeight: '800',
+                color: active ? tokens.colors.accent_ink : tokens.colors.text_primary,
+              }}
+            >
+              {option.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+    {source_menu === 'library' && (<View style={ui.row}><View style={{ flex: 1 }}><Button title="Choose photo" secondary disabled={busy || loading} onPress={() => { void selectMedia('library', 'images'); }}/></View><View style={{ flex: 1 }}><Button title="Choose video" secondary disabled={busy || loading} onPress={() => { void selectMedia('library', 'videos'); }}/></View></View>)}
     {source_menu === 'camera' && (<View style={ui.row}><View style={{ flex: 1 }}><Button title="Take photo" secondary disabled={busy || loading} onPress={() => router.push({ pathname: '/(main)/camera', params: { trip_id, mode: 'picture' } })}/></View><View style={{ flex: 1 }}><Button title="Record video · 15s" secondary disabled={busy || loading} onPress={() => router.push({ pathname: '/(main)/camera', params: { trip_id, mode: 'video' } })}/></View></View>)}
     {uri ? is_video ? <TripVideo uri={uri} style={{ width: '100%', height: 250, borderRadius: 18 }}/> : (
       <View style={{ gap: 10 }}>
@@ -636,9 +789,14 @@ export default function MemoryEditorScreen() {
               caption={caption}
               trip_name={trip_name || undefined}
               instant_sticker={instant_sticker}
+              instant_sticker_2={instant_sticker_2}
+              active_sticker_slot={active_sticker_slot}
               custom_stickers={custom_sticker_options}
               sticker_placement={sticker_placement}
+              sticker_placement_2={sticker_placement_2}
+              onSelectStickerSlot={setActiveStickerSlot}
               onStickerPlacementChange={handleStickerPlacementChange}
+              onStickerPlacement2Change={handleStickerPlacement2Change}
               comparing={comparing}
               disabled={busy}
               onComparingChange={setComparing}
@@ -666,8 +824,17 @@ export default function MemoryEditorScreen() {
                 editing_lens
                   ? 'Done editing'
                   : is_currently_clean
-                    ? '◎ Edit lens'
-                    : `◎ ${active_lens_preset.label}`
+                    ? 'Edit lens'
+                    : active_lens_preset.label
+              }
+              icon={
+                !editing_lens ? (
+                  <Image
+                    source={filter_icon}
+                    resizeMode="contain"
+                    style={{ width: 20, height: 20 }}
+                  />
+                ) : undefined
               }
               secondary={!editing_lens}
               disabled={busy || loading}
@@ -697,11 +864,14 @@ export default function MemoryEditorScreen() {
               selected_id={lens_id}
               params={lens_params}
               instant_sticker={instant_sticker}
+              instant_sticker_2={instant_sticker_2}
+              active_sticker_slot={active_sticker_slot}
               custom_stickers={custom_sticker_options}
               disabled={busy}
               onSelectLens={handleSelectLens}
               onChangePrimaryPercent={handleChangeLensPrimary}
               onSelectSticker={handleSelectSticker}
+              onSelectStickerSlot={setActiveStickerSlot}
               onPressAddSticker={() => setStickerMakerOpen(true)}
               onDeleteCustomSticker={handleDeleteCustomSticker}
             />
@@ -731,9 +901,51 @@ export default function MemoryEditorScreen() {
       }}
       disabled={busy || loading}
     />
-    <View style={ui.card}><Text style={ui.label}>{point ? 'Location attached' : 'No location attached'}</Text>{point && <Text style={ui.copy}>{point.latitude.toFixed(5)}, {point.longitude.toFixed(5)}</Text>}
-      {card_point && <Button title={`Use card location (${card_point.latitude.toFixed(4)}, ${card_point.longitude.toFixed(4)})`} secondary disabled={busy || loading} onPress={() => setPoint(card_point)}/>}
-      <Button title="Use current location · optional" secondary disabled={busy || loading} onPress={() => { void attachLocation(); }}/>{point && <Button title="Remove location" secondary disabled={busy} onPress={() => setPoint(null)}/>}<Text style={ui.small}>Choose the saved point location on this card, or fetch your current GPS position.</Text></View>
+    <View style={ui.card}>
+      <Text style={ui.label}>
+        {point
+          ? location_name || (geocoding_location ? 'Finding city…' : 'Location attached')
+          : 'No location attached'}
+      </Text>
+      {point && (
+        <Text style={location_name ? ui.small : ui.copy}>
+          {point.latitude.toFixed(5)}, {point.longitude.toFixed(5)}
+        </Text>
+      )}
+      {card_point && (
+        <Button
+          title={`Use card location (${card_point.latitude.toFixed(4)}, ${card_point.longitude.toFixed(4)})`}
+          secondary
+          disabled={busy || loading}
+          onPress={() => {
+            setPoint(card_point);
+            setLocationName(null);
+            setGeocodingLocation(true);
+            void decodeLatLngToPlace(card_point)
+              .then((decoded) => {
+                if (mounted.current && decoded) setLocationName(decoded);
+              })
+              .finally(() => {
+                if (mounted.current) setGeocodingLocation(false);
+              });
+          }}
+        />
+      )}
+      <Button title="Use current location · optional" secondary disabled={busy || loading} onPress={() => { void attachLocation(); }}/>
+      {point && (
+        <Button
+          title="Remove location"
+          secondary
+          disabled={busy}
+          onPress={() => {
+            setPoint(null);
+            setLocationName(null);
+            setGeocodingLocation(false);
+          }}
+        />
+      )}
+      <Text style={ui.small}>Choose the saved point location on this card, or fetch your current GPS position.</Text>
+    </View>
     {settings && <Button title="Open Settings" secondary disabled={busy} onPress={() => { void Linking.openSettings().catch(() => setMessage('Open your phone settings manually to change permissions.')); }}/>}
 
     {memory_id && <Button title="Delete memory" destructive disabled={busy || loading} onPress={() => Alert.alert('Delete this memory?', 'It will be removed from this trip.', [{ text: 'Keep', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => { void removeMemory(); } }])}/>}

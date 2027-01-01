@@ -84,6 +84,7 @@ interface LiveLensCameraProps {
   lens_params: LensParams;
   trip_name?: string;
   instant_sticker?: InstantStickerId;
+  instant_sticker_2?: InstantStickerId;
   custom_stickers?: readonly InstantStickerOption[];
   top_inset?: number;
   comparing?: boolean;
@@ -120,6 +121,7 @@ export const LiveLensCamera = forwardRef<LiveLensCameraHandle, LiveLensCameraPro
       lens_params,
       trip_name,
       instant_sticker = 'none',
+      instant_sticker_2 = 'none',
       custom_stickers = [],
       top_inset = 44,
       comparing = false,
@@ -304,6 +306,11 @@ export const LiveLensCamera = forwardRef<LiveLensCameraHandle, LiveLensCameraPro
       () => resolveInstantSticker(instant_sticker, custom_stickers),
       [instant_sticker, custom_stickers],
     );
+    const selected_sticker_2 = useMemo(
+      () => resolveInstantSticker(instant_sticker_2, custom_stickers),
+      [instant_sticker_2, custom_stickers],
+    );
+    const has_live_stickers = Boolean(selected_sticker.source || selected_sticker_2.source);
     const show_overlays = mode === 'picture' && !comparing;
 
     useEffect(() => {
@@ -347,28 +354,34 @@ export const LiveLensCamera = forwardRef<LiveLensCameraHandle, LiveLensCameraPro
         />
 
         {show_overlays && preset.has_polaroid_frame && (
-          <>
-            <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.polaroid_guide]} />
-            {(!!trip_name || Boolean(selected_sticker.source)) && (
-              <View
-                pointerEvents="none"
-                style={[styles.polaroid_live_badge, { top: top_inset + 58 }]}
-              >
-                {selected_sticker.source && (
-                  <Image
-                    source={selected_sticker.source}
-                    contentFit="contain"
-                    style={styles.polaroid_live_sticker}
-                  />
-                )}
-                {!!trip_name && (
-                  <Text numberOfLines={1} style={styles.polaroid_live_caption}>
-                    {trip_name}
-                  </Text>
-                )}
-              </View>
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.polaroid_guide]} />
+        )}
+
+        {show_overlays && ((preset.has_polaroid_frame && !!trip_name) || has_live_stickers) && (
+          <View
+            pointerEvents="none"
+            style={[styles.polaroid_live_badge, { top: top_inset + 58 }]}
+          >
+            {selected_sticker.source && (
+              <Image
+                source={selected_sticker.source}
+                contentFit="contain"
+                style={styles.polaroid_live_sticker}
+              />
             )}
-          </>
+            {selected_sticker_2.source && (
+              <Image
+                source={selected_sticker_2.source}
+                contentFit="contain"
+                style={styles.polaroid_live_sticker}
+              />
+            )}
+            {preset.has_polaroid_frame && !!trip_name && (
+              <Text numberOfLines={1} style={styles.polaroid_live_caption}>
+                {trip_name}
+              </Text>
+            )}
+          </View>
         )}
 
         {show_overlays && preset.has_ccd_hud && (

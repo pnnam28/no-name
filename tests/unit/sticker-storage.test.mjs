@@ -153,3 +153,21 @@ test('STICKER-05 clamps and normalizes dragged sticker placement safely', async 
     h.dispose();
   }
 });
+
+test('STICKER-06 clamps sticker zoom scale between 1x and 2x', async () => {
+  const h = await createHarness();
+  try {
+    const m = await h.load('src/lenses/sticker-placement.ts');
+    assert.equal(m.min_sticker_scale, 1);
+    assert.equal(m.max_sticker_scale, 2);
+    assert.equal(m.clampStickerScale(undefined), 1);
+    assert.equal(m.clampStickerScale(null), 1);
+    assert.equal(m.clampStickerScale(Number.NaN), 1);
+    assert.equal(m.clampStickerScale(0.4), 1);
+    assert.equal(m.clampStickerScale(1.5), 1.5);
+    assert.equal(m.clampStickerScale(2), 2);
+    assert.equal(m.clampStickerScale(3.5), 2);
+  } finally {
+    h.dispose();
+  }
+});

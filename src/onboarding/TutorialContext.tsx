@@ -38,6 +38,7 @@ export type TourTarget =
   | 'tools_summary_button'
   | 'tools_tracking_button'
   | 'tools_route_line_button'
+  | 'tools_map_style_button'
   | 'tools_theme_button';
 
 export type TourCardPosition =
@@ -65,7 +66,7 @@ export const tour_steps: TourStep[] = [
     route: '/(main)/(tabs)',
     kicker: 'Bottom tab 1 of 3',
     title: 'Map tab',
-    body: 'This is your home base. See your live location, route lines, and pinned memories.',
+    body: 'See your live location, directional route arrows, and pinned memories. The status pill shows your motion state.',
     clay: 'map',
     target: 'tab_map',
     card_position: 'bottom_above_bar',
@@ -149,7 +150,7 @@ export const first_trip_tour_steps: TourStep[] = [
     route: '/(main)/trip/[id]',
     kicker: 'Add memory',
     title: 'Add photos, videos, or notes',
-    body: 'Tap + Add memory to upload from your library or pin a note. Everything saves offline first and syncs automatically.',
+    body: 'Use the Photo library / Camera toggle to add a memory. GPS fills in the place name automatically and extends your trip end time if needed.',
     clay: 'journal',
     target: 'trip_detail_add_memory',
     card_position: 'above_footer',
@@ -158,8 +159,8 @@ export const first_trip_tour_steps: TourStep[] = [
     id: 'first_trip_camera',
     route: '/(main)/(tabs)/camera',
     kicker: 'Camera',
-    title: 'Capture moments fast',
-    body: 'Switch between Photo and Video (15s), use flash, flip, or 2× zoom, and tag a note plus GPS pin right after each shot.',
+    title: 'Capture moments & stickers',
+    body: 'Toggle Photo or Video (15s), drag Instant stickers into place, pinch or tap − / + to zoom up to 2×, and tag a note plus GPS pin.',
     clay: 'camera',
     target: 'camera_shutter',
     card_position: 'top',
@@ -169,7 +170,7 @@ export const first_trip_tour_steps: TourStep[] = [
     route: '/(main)/(tabs)',
     kicker: 'Live tracking',
     title: 'Record your route',
-    body: 'Tap Record on the trip bar to turn live GPS tracking on or off. Tracked points draw your path directly on the map.',
+    body: 'Tap Record on the trip bar for adaptive GPS tracking. It sleeps automatically when you stop, wakes when you move, and you can tune Low, Balanced, or High accuracy in Profile → GPS settings.',
     clay: 'map',
     target: 'map_record_button',
     card_position: 'top',
@@ -189,7 +190,7 @@ export const first_trip_tour_steps: TourStep[] = [
     route: '/(main)/(tabs)',
     kicker: 'Tools & summary',
     title: 'More map controls',
-    body: 'Open Tools to jump to Trip summary (∑), adjust tracking accuracy (●), style your route line (〰), or switch Light and Dark mode.',
+    body: 'Open Tools for Trip summary (∑), adaptive GPS tracking (●), Route line style (〰), Map style (Auto/Light/Dark/Satellite), and app theme.',
     clay: 'map',
     target: 'map_tools_button',
     card_position: 'above_trip_bar',
@@ -213,7 +214,7 @@ export const map_tools_tour_steps: TourStep[] = [
     route: '/(main)/(tabs)',
     kicker: 'Tool · Tracking',
     title: 'Location tracking (●)',
-    body: 'Turn live GPS recording on or off, switch between Balanced, High, or Best accuracy, or clear your tracked route.',
+    body: 'Turn adaptive GPS tracking on or off, pick Low (~1 km), Balanced (~100 m), or High (~10 m) accuracy, or open GPS settings to customize geofence radius and mode intervals.',
     clay: 'map',
     target: 'tools_tracking_button',
     card_position: 'bottom_above_bar',
@@ -226,6 +227,16 @@ export const map_tools_tour_steps: TourStep[] = [
     body: 'Change route color, width, and opacity, toggle solid or dashed lines, or replay the line animation.',
     clay: 'map',
     target: 'tools_route_line_button',
+    card_position: 'bottom_above_bar',
+  },
+  {
+    id: 'tools_map_style',
+    route: '/(main)/(tabs)',
+    kicker: 'Tool · Map style',
+    title: 'Switch map style (Map)',
+    body: 'Pick Auto, Light, Dark, or Satellite maps anytime — your choice is saved automatically.',
+    clay: 'map',
+    target: 'tools_map_style_button',
     card_position: 'bottom_above_bar',
   },
   {

@@ -250,6 +250,7 @@ export function Button({
   disabled = false,
   busy = false,
   busyTitle,
+  icon,
 }: {
   title: string;
   onPress: () => void;
@@ -258,6 +259,7 @@ export function Button({
   disabled?: boolean;
   busy?: boolean;
   busyTitle?: string;
+  icon?: React.ReactNode;
 }) {
   const { tokens, styles } = useUiStyles();
   const bg_color = destructive
@@ -298,6 +300,7 @@ export function Button({
         style={{ position: 'absolute', left: 16, opacity: busy ? 1 : 0 }}
         color={fg_color}
       />
+      {!busy && icon}
       <Text
         numberOfLines={2}
         maxFontSizeMultiplier={1.35}

@@ -1,5 +1,15 @@
 import type { StickerPlacement } from './lens-types';
 
+export const min_sticker_scale = 1;
+export const max_sticker_scale = 2;
+
+export function clampStickerScale(value: number | null | undefined): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return min_sticker_scale;
+  }
+  return Math.max(min_sticker_scale, Math.min(max_sticker_scale, value));
+}
+
 export function clampStickerCenterPx(
   cx: number,
   cy: number,
